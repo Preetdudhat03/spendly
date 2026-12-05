@@ -84,6 +84,14 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(DrillDownSheet), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Petrol Z Activa'),
+      200,
+      scrollable: find.descendant(
+        of: find.byType(DrillDownSheet),
+        matching: find.byType(Scrollable),
+      ).first,
+    );
     expect(find.text('Petrol Z Activa'), findsOneWidget);
 
     await tester.tap(find.text('Petrol Z Activa'));
