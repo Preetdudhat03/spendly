@@ -11,6 +11,13 @@ import 'package:spendly/core/services/mock_db_service.dart';
 import 'package:spendly/core/theme/app_theme.dart';
 import 'package:spendly/features/analytics/presentation/widgets/drill_down_sheet.dart';
 import 'package:spendly/models/expense.dart';
+import 'package:spendly/models/hive/budget_model.dart';
+import 'package:spendly/models/hive/expense_model.dart';
+import 'package:spendly/models/hive/family_member_model.dart';
+import 'package:spendly/models/hive/family_model.dart';
+import 'package:spendly/models/hive/pending_operation_model.dart';
+import 'package:spendly/models/hive/profile_model.dart';
+import 'package:spendly/models/hive/sync_metadata_model.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -22,7 +29,15 @@ void main() {
     AppConfig.isSupabaseInitialized = false;
     tempDir = await Directory.systemTemp.createTemp('spendly_drill_down_edit_');
     Hive.init(tempDir.path);
+    if (!Hive.isAdapterRegistered(0)) Hive.registerAdapter(ExpenseModelAdapter());
+    if (!Hive.isAdapterRegistered(1)) Hive.registerAdapter(FamilyModelAdapter());
+    if (!Hive.isAdapterRegistered(2)) Hive.registerAdapter(FamilyMemberModelAdapter());
+    if (!Hive.isAdapterRegistered(3)) Hive.registerAdapter(BudgetModelAdapter());
+    if (!Hive.isAdapterRegistered(4)) Hive.registerAdapter(ProfileModelAdapter());
+    if (!Hive.isAdapterRegistered(5)) Hive.registerAdapter(PendingOperationModelAdapter());
+    if (!Hive.isAdapterRegistered(6)) Hive.registerAdapter(SyncMetadataModelAdapter());
     await Hive.openBox<dynamic>(HiveService.settingsBox);
+    await HiveService.openUserBoxes(HiveService.guestNamespace);
     SharedPreferences.setMockInitialValues({});
     prefs = await SharedPreferences.getInstance();
   });
