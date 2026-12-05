@@ -1,6 +1,9 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:spendly/core/providers/state_providers.dart';
+import 'package:spendly/features/expenses/widgets/expense_detail_modal.dart';
 import 'package:spendly/models/expense.dart';
 
 class DrillDownSheet extends StatelessWidget {
@@ -52,6 +55,54 @@ class DrillDownSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hasProviderScope =
+        context.findAncestorWidgetOfExactType<UncontrolledProviderScope>() != null;
+
+    if (hasProviderScope) {
+      return Consumer(
+        builder: (context, ref, _) {
+          final liveExpensesState = ref.watch(expenseProvider).expenses;
+          final effectiveExpenses = _resolveLiveExpenses(liveExpensesState);
+          final effectiveTotal = liveExpensesState.isEmpty
+              ? totalAmount
+              : effectiveExpenses.fold<double>(0.0, (sum, e) => sum + e.amount);
+          return _buildSheet(
+            context,
+            ref: ref,
+            activeExpenses: effectiveExpenses,
+            activeTotal: effectiveTotal,
+          );
+        },
+      );
+    }
+
+    return _buildSheet(
+      context,
+      ref: null,
+      activeExpenses: expenses,
+      activeTotal: totalAmount,
+    );
+  }
+
+  List<Expense> _resolveLiveExpenses(List<Expense> liveExpenses) {
+    if (liveExpenses.isEmpty) return expenses;
+    final liveById = {for (final e in liveExpenses) e.id: e};
+    final updated = <Expense>[];
+    for (final initial in expenses) {
+      final match = liveById[initial.id];
+      if (match != null) {
+        updated.add(match);
+      }
+    }
+    return updated;
+  }
+
+  Widget _buildSheet(
+    BuildContext context, {
+    required WidgetRef? ref,
+    required List<Expense> activeExpenses,
+    required double activeTotal,
+  }) {
     final currencyFmt = NumberFormat.currency(
       locale: 'en_IN',
       symbol: '₹',
@@ -61,7 +112,7 @@ class DrillDownSheet extends StatelessWidget {
 
     // Aggregate by Member
     final Map<String, double> memberTotals = {};
-    for (var e in expenses) {
+    for (var e in activeExpenses) {
       memberTotals[e.createdByName] =
           (memberTotals[e.createdByName] ?? 0) + e.amount;
     }
@@ -70,7 +121,7 @@ class DrillDownSheet extends StatelessWidget {
 
     // Aggregate by Payment Method
     final Map<String, double> paymentTotals = {};
-    for (var e in expenses) {
+    for (var e in activeExpenses) {
       paymentTotals[e.paymentMethod] =
           (paymentTotals[e.paymentMethod] ?? 0) + e.amount;
     }
@@ -142,7 +193,7 @@ class DrillDownSheet extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      currencyFmt.format(totalAmount),
+                      currencyFmt.format(activeTotal),
                       style: TextStyle(
                         fontSize: 22,
                         fontWeight: FontWeight.w900,
@@ -207,7 +258,7 @@ class DrillDownSheet extends StatelessWidget {
                         _buildStatBox(
                           context,
                           'Transactions',
-                          '${expenses.length}',
+                          '${activeExpenses.length}',
                           Icons.receipt_long,
                           Colors.purple,
                         ),
@@ -216,7 +267,7 @@ class DrillDownSheet extends StatelessWidget {
                           context,
                           'Average',
                           currencyFmt.format(
-                            totalAmount / max(1, expenses.length),
+                            activeTotal / max(1, activeExpenses.length),
                           ),
                           Icons.calculate,
                           Colors.teal,
@@ -241,7 +292,7 @@ class DrillDownSheet extends StatelessWidget {
                           context,
                           e.key,
                           currencyFmt.format(e.value),
-                          e.value / max(1.0, totalAmount),
+                          e.value / max(1.0, activeTotal),
                         ),
                       ),
                       const SizedBox(height: 24),
@@ -263,7 +314,7 @@ class DrillDownSheet extends StatelessWidget {
                           context,
                           e.key,
                           currencyFmt.format(e.value),
-                          e.value / max(1.0, totalAmount),
+                          e.value / max(1.0, activeTotal),
                         ),
                       ),
                       const SizedBox(height: 24),
@@ -279,7 +330,7 @@ class DrillDownSheet extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 12),
-                    if (expenses.isEmpty)
+                    if (activeExpenses.isEmpty)
                       Text(
                         'No transactions found.',
                         style: TextStyle(
@@ -287,71 +338,96 @@ class DrillDownSheet extends StatelessWidget {
                         ),
                       )
                     else
-                      ...expenses.take(15).map((exp) {
+                      ...activeExpenses.take(15).map((exp) {
                         return Padding(
-                          padding: const EdgeInsets.only(bottom: 16.0),
-                          child: Row(
-                            children: [
-                              CircleAvatar(
-                                backgroundColor: Theme.of(
-                                  context,
-                                ).colorScheme.surfaceContainerHigh,
-                                radius: 20,
-                                child: Text(
-                                  exp.createdByName.isNotEmpty
-                                      ? exp.createdByName
-                                            .substring(0, 1)
-                                            .toUpperCase()
-                                      : 'M',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    color: Theme.of(
-                                      context,
-                                    ).colorScheme.primary,
-                                  ),
+                          padding: const EdgeInsets.only(bottom: 8.0),
+                          child: Material(
+                            color: Colors.transparent,
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(14),
+                              onTap: ref == null
+                                  ? null
+                                  : () => showExpenseDetail(context, ref, exp),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6.0,
+                                  vertical: 6.0,
                                 ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                child: Row(
                                   children: [
+                                    CircleAvatar(
+                                      backgroundColor: Theme.of(
+                                        context,
+                                      ).colorScheme.surfaceContainerHigh,
+                                      radius: 20,
+                                      child: Text(
+                                        exp.createdByName.isNotEmpty
+                                            ? exp.createdByName
+                                                  .substring(0, 1)
+                                                  .toUpperCase()
+                                            : 'M',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          color: Theme.of(
+                                            context,
+                                          ).colorScheme.primary,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            exp.description.isEmpty
+                                                ? exp.category
+                                                : exp.description,
+                                            style: TextStyle(
+                                              fontWeight: FontWeight.w600,
+                                              fontSize: 14,
+                                              color: Theme.of(
+                                                context,
+                                              ).colorScheme.onSurface,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            '${exp.createdByName} • ${dateFmt.format(exp.expenseDate)}',
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              color: Theme.of(
+                                                context,
+                                              ).colorScheme.onSurfaceVariant,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
                                     Text(
-                                      exp.description.isEmpty
-                                          ? exp.category
-                                          : exp.description,
+                                      currencyFmt.format(exp.amount),
                                       style: TextStyle(
-                                        fontWeight: FontWeight.w600,
+                                        fontWeight: FontWeight.bold,
                                         fontSize: 14,
                                         color: Theme.of(
                                           context,
                                         ).colorScheme.onSurface,
                                       ),
                                     ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      '${exp.createdByName} • ${dateFmt.format(exp.expenseDate)}',
-                                      style: TextStyle(
-                                        fontSize: 11,
+                                    if (ref != null) ...[
+                                      const SizedBox(width: 4),
+                                      Icon(
+                                        Icons.chevron_right_rounded,
+                                        size: 18,
                                         color: Theme.of(
                                           context,
                                         ).colorScheme.onSurfaceVariant,
                                       ),
-                                    ),
+                                    ],
                                   ],
                                 ),
                               ),
-                              Text(
-                                currencyFmt.format(exp.amount),
-                                style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 14,
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.onSurface,
-                                ),
-                              ),
-                            ],
+                            ),
                           ),
                         );
                       }),
