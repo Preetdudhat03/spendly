@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:spendly/core/providers/state_providers.dart';
 import 'package:spendly/core/utils/currency_formatter.dart';
 import 'package:spendly/core/widgets/shimmer_loading.dart';
+import 'package:spendly/features/expenses/models/home_financial_summary.dart';
 import 'package:spendly/features/expenses/widgets/budget_overview_card.dart';
 import 'package:spendly/features/expenses/widgets/financial_hero.dart';
 import 'package:spendly/features/expenses/widgets/home_header.dart';
@@ -25,69 +26,12 @@ class HomeScreen extends ConsumerWidget {
     final budgetState = ref.watch(budgetProvider);
     final connection = ref.watch(connectionProvider);
 
-    // Date & Calculations
-    final now = DateTime.now();
-    final currentUserId = authState.userId;
-    final userExpenses = (currentUserId != null && currentUserId.isNotEmpty)
-        ? expenseState.expenses.where((e) => e.createdBy == currentUserId)
-        : expenseState.expenses;
-
-    // Today's Spending
-    final todayExpenses = userExpenses.where((e) {
-      return e.expenseDate.year == now.year &&
-          e.expenseDate.month == now.month &&
-          e.expenseDate.day == now.day;
-    });
-    final todayTotal = todayExpenses.fold<double>(0, (sum, item) => sum + item.amount);
-
-    // Current Month Spending
-    final monthExpenses = userExpenses.where((e) {
-      return e.expenseDate.year == now.year && e.expenseDate.month == now.month;
-    });
-    final monthTotal = monthExpenses.fold<double>(0, (sum, item) => sum + item.amount);
-
-    // Previous Month Spending (for subtle comparison indicator)
-    final prevMonthDate = DateTime(now.year, now.month - 1, 1);
-    final prevMonthExpenses = userExpenses.where((e) {
-      return e.expenseDate.year == prevMonthDate.year &&
-          e.expenseDate.month == prevMonthDate.month;
-    });
-    final prevMonthTotal = prevMonthExpenses.fold<double>(0, (sum, item) => sum + item.amount);
-
-    // Family-wide month total for Family Budget Progress card
-    final familyMonthExpenses = expenseState.expenses.where((e) {
-      return e.expenseDate.year == now.year && e.expenseDate.month == now.month;
-    });
-    final familyMonthTotal = familyMonthExpenses.fold<double>(0, (sum, item) => sum + item.amount);
-
-    // Budget Calculations
-    final hasBudget = budgetState.currentBudget != null && budgetState.currentBudget!.monthlyBudget > 0;
-    final budgetLimit = hasBudget ? budgetState.currentBudget!.monthlyBudget : 20000.0;
-    final double budgetPercent = budgetLimit > 0 ? (familyMonthTotal / budgetLimit) : 0.0;
-
-    final double remainingBudget;
-    final bool isBudgetExceeded;
-    if (hasBudget) {
-      final diff = budgetLimit - monthTotal;
-      if (diff < 0) {
-        remainingBudget = 0.0;
-        isBudgetExceeded = true;
-      } else {
-        remainingBudget = diff;
-        isBudgetExceeded = false;
-      }
-    } else {
-      remainingBudget = 0.0;
-      isBudgetExceeded = false;
-    }
-
-    // Determine budget status color
-    Color budgetColor = const Color(0xFF22C55E); // Green (<70%)
-    if (budgetPercent > 0.7 && budgetPercent <= 0.9) {
-      budgetColor = const Color(0xFFF59E0B); // Amber (70%-90%)
-    } else if (budgetPercent > 0.9) {
-      budgetColor = const Color(0xFFEF4444); // Red (>90%)
-    }
+    // Centralized, scope-isolated financial aggregation
+    final summary = HomeFinancialSummary.compute(
+      familyExpenses: expenseState.expenses,
+      currentUserId: authState.userId,
+      familyBudget: budgetState.currentBudget,
+    );
 
     final currencyFormat = NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 2);
 
@@ -101,7 +45,7 @@ class HomeScreen extends ConsumerWidget {
       body: Stack(
         children: [
           // 1. SCROLLABLE DASHBOARD CONTENT
-          expenseState.isLoading || familyState.isLoading
+          expenseState.isLoading || familyState.isLoading || budgetState.isLoading
               ? _buildShimmerLoading(contentTopPadding)
               : RefreshIndicator(
                   edgeOffset: contentTopPadding,
@@ -119,34 +63,34 @@ class HomeScreen extends ConsumerWidget {
                         final greetingWidget = HomeGreetingSection(displayName: displayName);
 
                         final heroWidget = FinancialHero(
-                          monthTotal: monthTotal,
+                          monthTotal: summary.personal.monthTotal,
                           currencyFormat: currencyFormat,
-                          previousMonthTotal: prevMonthTotal > 0 ? prevMonthTotal : null,
+                          previousMonthTotal: summary.personal.previousMonthTotal,
                         );
 
                         final metricsWidget = SpendingMetricCards(
-                          todayAmount: CurrencyFormatter.format(todayTotal),
-                          remainingAmount: hasBudget ? CurrencyFormatter.format(remainingBudget) : '—',
-                          hasBudget: hasBudget,
-                          isBudgetExceeded: isBudgetExceeded,
-                          budgetLimitFormatted: CurrencyFormatter.format(budgetLimit),
+                          todayAmount: CurrencyFormatter.format(summary.personal.todayTotal),
+                          dailyAvgAmount: CurrencyFormatter.format(summary.personal.dailyAverage),
+                          dailyAvgSubtitle:
+                              'Avg/day in ${DateFormat('MMM').format(DateTime.now())}',
                         );
 
                         final budgetWidget = BudgetOverviewCard(
-                          familySpent: familyMonthTotal,
-                          budgetLimit: budgetLimit,
-                          budgetPercent: budgetPercent,
-                          budgetColor: budgetColor,
+                          familySpent: summary.familyBudget.familySpent,
+                          budgetLimit: summary.familyBudget.budgetLimit,
+                          budgetPercent: summary.familyBudget.utilizationRatio,
+                          budgetColor: summary.familyBudget.statusColor,
                           currencyFormat: currencyFormat,
+                          hasBudget: summary.familyBudget.hasBudget,
                         );
 
                         final calendarWidget = HomeSpendingCalendarCard(
-                          expenses: expenseState.expenses,
+                          expenses: summary.family.allExpenses,
                           currencyFormat: currencyFormat,
                         );
 
                         final recentExpensesWidget = RecentTransactionsSection(
-                          expenses: expenseState.expenses,
+                          expenses: summary.family.allExpenses,
                           currencyFormat: currencyFormat,
                         );
 

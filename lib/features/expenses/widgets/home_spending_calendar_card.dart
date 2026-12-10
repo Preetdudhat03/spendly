@@ -429,7 +429,7 @@ class _HomeSpendingCalendarCardState extends State<HomeSpendingCalendarCard> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Monthly Spending',
+                'Family Monthly Spending',
                 style: TextStyle(
                   fontSize: 17,
                   fontWeight: FontWeight.w700,
@@ -509,7 +509,7 @@ class _HomeSpendingCalendarCardState extends State<HomeSpendingCalendarCard> {
         children: [
           Expanded(
             child: _SummaryMetric(
-              label: 'Total Spent',
+              label: 'Family Spent',
               value: CurrencyFormatter.format(_monthTotal),
               valueColor: colorScheme.primary,
               isEmphasized: true,

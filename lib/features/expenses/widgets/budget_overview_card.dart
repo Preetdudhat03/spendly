@@ -7,6 +7,7 @@ class BudgetOverviewCard extends StatelessWidget {
   final double budgetPercent;
   final Color budgetColor;
   final NumberFormat currencyFormat;
+  final bool hasBudget;
 
   const BudgetOverviewCard({
     super.key,
@@ -15,6 +16,7 @@ class BudgetOverviewCard extends StatelessWidget {
     required this.budgetPercent,
     required this.budgetColor,
     required this.currencyFormat,
+    this.hasBudget = true,
   });
 
   @override
@@ -23,9 +25,12 @@ class BudgetOverviewCard extends StatelessWidget {
     final colorScheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
 
-    final cleanPercent = budgetPercent.clamp(0.0, 1.0);
-    final remainingBudget = (budgetLimit - familySpent) > 0 ? (budgetLimit - familySpent) : 0.0;
-    final isExceeded = familySpent > budgetLimit && budgetLimit > 0;
+    final effectiveHasBudget = hasBudget && budgetLimit > 0;
+    final cleanPercent = effectiveHasBudget ? budgetPercent.clamp(0.0, 1.0) : 0.0;
+    final remainingBudget = effectiveHasBudget && (budgetLimit - familySpent) > 0
+        ? (budgetLimit - familySpent)
+        : 0.0;
+    final isExceeded = effectiveHasBudget && familySpent > budgetLimit;
 
     return Container(
       padding: const EdgeInsets.all(20),
@@ -69,7 +74,9 @@ class BudgetOverviewCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    '${currencyFormat.format(familySpent)} spent of ${currencyFormat.format(budgetLimit)}',
+                    effectiveHasBudget
+                        ? '${currencyFormat.format(familySpent)} family spent of ${currencyFormat.format(budgetLimit)}'
+                        : 'No family budget set for this month',
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w500,
@@ -81,19 +88,23 @@ class BudgetOverviewCard extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
-                  color: budgetColor.withValues(alpha: 0.12),
+                  color: (effectiveHasBudget ? budgetColor : colorScheme.onSurfaceVariant)
+                      .withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(100),
                   border: Border.all(
-                    color: budgetColor.withValues(alpha: 0.25),
+                    color: (effectiveHasBudget ? budgetColor : colorScheme.onSurfaceVariant)
+                        .withValues(alpha: 0.25),
                     width: 1,
                   ),
                 ),
                 child: Text(
-                  '${(budgetPercent * 100).toStringAsFixed(0)}%',
+                  effectiveHasBudget
+                      ? '${(budgetPercent * 100).toStringAsFixed(0)}%'
+                      : '—',
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
-                    color: budgetColor,
+                    color: effectiveHasBudget ? budgetColor : colorScheme.onSurfaceVariant,
                   ),
                 ),
               ),
@@ -143,7 +154,7 @@ class BudgetOverviewCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'SPENT',
+                    'FAMILY SPENT',
                     style: TextStyle(
                       fontSize: 10,
                       fontWeight: FontWeight.w700,
@@ -166,7 +177,9 @@ class BudgetOverviewCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Text(
-                    isExceeded ? 'EXCEEDED BY' : 'REMAINING',
+                    !effectiveHasBudget
+                        ? 'FAMILY REMAINING'
+                        : (isExceeded ? 'OVER BUDGET BY' : 'FAMILY REMAINING'),
                     style: TextStyle(
                       fontSize: 10,
                       fontWeight: FontWeight.w700,
@@ -176,13 +189,17 @@ class BudgetOverviewCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    isExceeded
-                        ? currencyFormat.format(familySpent - budgetLimit)
-                        : currencyFormat.format(remainingBudget),
+                    !effectiveHasBudget
+                        ? '—'
+                        : (isExceeded
+                            ? currencyFormat.format(familySpent - budgetLimit)
+                            : currencyFormat.format(remainingBudget)),
                     style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
-                      color: isExceeded ? colorScheme.error : budgetColor,
+                      color: !effectiveHasBudget
+                          ? colorScheme.onSurfaceVariant
+                          : (isExceeded ? colorScheme.error : budgetColor),
                     ),
                   ),
                 ],

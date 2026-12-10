@@ -70,7 +70,7 @@ void main() {
         ),
       );
 
-      expect(find.text('Monthly Spending'), findsOneWidget);
+      expect(find.text('Family Monthly Spending'), findsOneWidget);
       expect(find.text('November 2026'), findsOneWidget);
 
       // Next month button should be disabled when on current month
@@ -333,7 +333,7 @@ void main() {
         );
 
         expect(tester.takeException(), isNull);
-        expect(find.text('Monthly Spending'), findsOneWidget);
+        expect(find.text('Family Monthly Spending'), findsOneWidget);
         // Total Spent & Daily Avg are ₹0, Peak Day is —
         expect(find.text('₹0'), findsNWidgets(2));
         expect(find.text('—'), findsOneWidget);

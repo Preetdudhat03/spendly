@@ -35,7 +35,7 @@ class RecentTransactionsSection extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             Text(
-              'Recent Expenses',
+              'Family Recent Expenses',
               style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w700,

@@ -65,7 +65,7 @@ class FinancialHero extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               Text(
-                'TOTAL SPENT THIS MONTH',
+                'MY SPENDING THIS MONTH',
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
@@ -117,7 +117,7 @@ class FinancialHero extends StatelessWidget {
           ] else ...[
             const SizedBox(height: 6),
             Text(
-              DateFormat('MMMM yyyy').format(DateTime.now()),
+              'Personal expenses · ${DateFormat('MMMM yyyy').format(DateTime.now())}',
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w500,

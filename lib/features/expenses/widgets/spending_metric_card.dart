@@ -2,18 +2,14 @@ import 'package:flutter/material.dart';
 
 class SpendingMetricCards extends StatelessWidget {
   final String todayAmount;
-  final String remainingAmount;
-  final bool hasBudget;
-  final bool isBudgetExceeded;
-  final String budgetLimitFormatted;
+  final String dailyAvgAmount;
+  final String dailyAvgSubtitle;
 
   const SpendingMetricCards({
     super.key,
     required this.todayAmount,
-    required this.remainingAmount,
-    required this.hasBudget,
-    required this.isBudgetExceeded,
-    required this.budgetLimitFormatted,
+    required this.dailyAvgAmount,
+    this.dailyAvgSubtitle = 'Avg/day this month',
   });
 
   @override
@@ -26,14 +22,14 @@ class SpendingMetricCards extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // 1. TODAY'S SPENDING CARD
+          // 1. TODAY'S PERSONAL SPENDING CARD
           Expanded(
             child: _buildMetricTile(
               context,
-              label: 'TODAY',
+              label: 'MY SPENDING TODAY',
               amount: todayAmount,
               amountColor: colorScheme.onSurface,
-              subtitle: "Today's spending",
+              subtitle: 'My spend today',
               subtitleColor: colorScheme.onSurfaceVariant,
               icon: Icons.calendar_today_rounded,
               accentColor: colorScheme.primary,
@@ -42,21 +38,17 @@ class SpendingMetricCards extends StatelessWidget {
           ),
           const SizedBox(width: 14),
 
-          // 2. REMAINING BUDGET CARD
+          // 2. PERSONAL DAILY AVERAGE CARD
           Expanded(
             child: _buildMetricTile(
               context,
-              label: 'REMAINING',
-              amount: remainingAmount,
-              amountColor: isBudgetExceeded ? colorScheme.error : colorScheme.onSurface,
-              subtitle: !hasBudget
-                  ? 'Budget not set'
-                  : (isBudgetExceeded
-                      ? 'Budget exceeded'
-                      : 'of $budgetLimitFormatted budget'),
-              subtitleColor: isBudgetExceeded ? colorScheme.error : colorScheme.onSurfaceVariant,
-              icon: Icons.account_balance_wallet_outlined,
-              accentColor: isBudgetExceeded ? colorScheme.error : const Color(0xFF10B981),
+              label: 'MY DAILY AVG',
+              amount: dailyAvgAmount,
+              amountColor: colorScheme.onSurface,
+              subtitle: dailyAvgSubtitle,
+              subtitleColor: colorScheme.onSurfaceVariant,
+              icon: Icons.speed_rounded,
+              accentColor: const Color(0xFF10B981),
               isDark: isDark,
             ),
           ),
@@ -108,15 +100,23 @@ class SpendingMetricCards extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.8,
-                  color: colorScheme.onSurfaceVariant,
+              Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.6,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
                 ),
               ),
+              const SizedBox(width: 6),
               Container(
                 width: 28,
                 height: 28,
