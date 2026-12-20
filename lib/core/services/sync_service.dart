@@ -41,6 +41,20 @@ class SyncService {
 
     rebindPendingOpsWatcher();
 
+    // Only run initial sync if native user is already authenticated
+    if (_client.auth.currentUser != null) {
+      Future.microtask(() {
+        if (_isPaused) return;
+        final hasStrandedData = HiveService.families.values.any((f) => f.createdBy?.startsWith('user_') ?? false);
+        if (hasStrandedData) {
+          mergeLocalDataToCloud(_client.auth.currentUser!.id);
+        } else {
+          syncNow();
+        }
+      });
+    }
+  }
+
   void rebindPendingOpsWatcher() {
     _pendingOpsSubscription?.cancel();
     _syncDebounceTimer?.cancel();
