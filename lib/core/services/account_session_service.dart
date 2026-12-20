@@ -16,10 +16,7 @@ class FlutterSecureStorageStore implements SecureKeyValueStore {
   final FlutterSecureStorage _storage;
 
   FlutterSecureStorageStore({FlutterSecureStorage? storage})
-      : _storage = storage ??
-            const FlutterSecureStorage(
-              aOptions: AndroidOptions(encryptedSharedPreferences: true),
-            );
+      : _storage = storage ?? const FlutterSecureStorage();
 
   @override
   Future<void> write({required String key, required String value}) {

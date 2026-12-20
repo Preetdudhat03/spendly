@@ -1668,7 +1668,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       subtitle: Text(
                         savedCount > 1
                             ? '${authState.displayName ?? 'Active'} • $savedCount accounts on this device'
-                            : '${authState.email ?? 'Manage or add Spendly accounts'}',
+                            : (authState.email ?? 'Manage or add Spendly accounts'),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(

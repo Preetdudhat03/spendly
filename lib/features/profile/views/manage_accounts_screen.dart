@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:spendly/core/models/saved_account.dart';
 import 'package:spendly/core/providers/account_switch_provider.dart';
-import 'package:spendly/core/services/account_switch_service.dart';
 import 'package:spendly/core/widgets/spendly_toast.dart';
 
 class ManageAccountsScreen extends ConsumerWidget {
