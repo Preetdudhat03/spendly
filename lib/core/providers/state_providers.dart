@@ -14,6 +14,9 @@ import 'package:spendly/core/repositories/expense_repository.dart';
 import 'package:spendly/core/repositories/budget_repository.dart';
 import 'package:spendly/core/repositories/family_repository.dart';
 import 'package:spendly/core/repositories/profile_repository.dart';
+import 'package:spendly/core/models/saved_account.dart';
+import 'package:spendly/core/services/account_manager_service.dart';
+import 'package:spendly/core/services/account_session_service.dart';
 import 'package:spendly/core/services/auth_deep_link_service.dart';
 import 'package:spendly/core/services/hive_service.dart';
 import 'package:spendly/core/services/db_provider.dart';
@@ -943,6 +946,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
   }
 
   Future<void> signOut() async {
+    final signedOutUserId = state.userId;
     state = state.copyWith(isLoading: true);
     debugPrint('[NOTIFICATION] AuthNotifier.signOut started');
 
@@ -957,7 +961,16 @@ class AuthNotifier extends StateNotifier<AuthState> {
     _ref.read(notificationsProvider.notifier).reset();
     _ref.read(notificationPreferencesProvider.notifier).reset();
 
-    // 3. Clear local active user pointer and sign out
+    // 3. Remove only this account's secure refresh token and mark it signedOut in registry
+    if (signedOutUserId != null && signedOutUserId.isNotEmpty) {
+      await AccountSessionService().deleteSession(signedOutUserId);
+      await AccountManagerService().updateAccountStatus(
+        signedOutUserId,
+        SavedAccountStatus.signedOut,
+      );
+    }
+
+    // 4. Clear local active user pointer and sign out
     await HiveService.settings.delete('active_user_id');
     await _dbService.signOut();
     await HiveService.openUserBoxes(HiveService.guestNamespace);
