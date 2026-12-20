@@ -1,12 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:spendly/core/providers/account_switch_provider.dart';
 import 'package:spendly/core/providers/state_providers.dart';
 import 'package:spendly/core/utils/schema_validator.dart';
 import 'package:spendly/core/widgets/spendly_toast.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
-  const LoginScreen({super.key});
+  final bool isAddAccountMode;
+  final String? prefillEmail;
+
+  const LoginScreen({
+    super.key,
+    this.isAddAccountMode = false,
+    this.prefillEmail,
+  });
 
   @override
   ConsumerState<LoginScreen> createState() => _LoginScreenState();
@@ -18,6 +26,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
   bool _useEmailOtp = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.prefillEmail != null && widget.prefillEmail!.isNotEmpty) {
+      _emailController.text = widget.prefillEmail!;
+    }
+  }
 
   @override
   void dispose() {
@@ -44,9 +60,69 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
     final password = _passwordController.text;
 
+    final switchNotifier = ref.read(accountSwitchProvider.notifier);
+    final previousUserId = ref.read(accountSwitchProvider).previousUserIdBeforeAdd;
+
     final success = await ref.read(authProvider.notifier).signIn(email, password);
 
     if (!mounted) return;
+
+    if (success && widget.isAddAccountMode) {
+      final newAuth = ref.read(authProvider);
+      final newUserId = newAuth.userId;
+      final newName = newAuth.displayName ?? email;
+
+      if (previousUserId != null &&
+          previousUserId.isNotEmpty &&
+          newUserId != null &&
+          newUserId != previousUserId) {
+        final shouldSwitch = await showDialog<bool>(
+          context: context,
+          barrierDismissible: false,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Account Added'),
+            content: Text(
+              'Signed in as $newName ($email).\n\nWould you like to switch to this account now?',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(false),
+                child: const Text('Stay on Previous'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.of(ctx).pop(true),
+                child: const Text('Switch Now'),
+              ),
+            ],
+          ),
+        );
+
+        if (!mounted) return;
+
+        if (shouldSwitch == false) {
+          switchNotifier.endAddAccountFlow();
+          await switchNotifier.switchToAccount(previousUserId);
+          if (mounted) {
+            SpendlyToast.showSuccess(
+              context,
+              '$newName saved. Kept previous account active.',
+            );
+            context.go('/home');
+          }
+          return;
+        }
+      }
+
+      switchNotifier.endAddAccountFlow();
+      if (newUserId != null) {
+        await switchNotifier.switchToAccount(newUserId);
+      }
+      if (mounted) {
+        SpendlyToast.showSuccess(context, 'Switched to $newName');
+        context.go('/home');
+      }
+      return;
+    }
 
     if (!success) {
       final authState = ref.read(authProvider);
@@ -111,6 +187,22 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     }
 
     return Scaffold(
+      appBar: widget.isAddAccountMode
+          ? AppBar(
+              leading: IconButton(
+                icon: const Icon(Icons.arrow_back_rounded),
+                onPressed: () {
+                  ref.read(accountSwitchProvider.notifier).endAddAccountFlow();
+                  if (context.canPop()) {
+                    context.pop();
+                  } else {
+                    context.go('/home');
+                  }
+                },
+              ),
+              title: const Text('Add Another Account'),
+            )
+          : null,
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 32.0),
