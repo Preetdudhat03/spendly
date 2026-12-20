@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:spendly/core/models/saved_account.dart';
 import 'package:spendly/core/providers/account_switch_provider.dart';
 import 'package:spendly/core/services/account_manager_service.dart';
 import 'package:spendly/core/services/account_session_service.dart';
 import 'package:spendly/core/services/account_switch_service.dart';
+import 'package:spendly/core/services/db_provider.dart';
 import 'package:spendly/core/widgets/account_switcher_sheet.dart';
 
 class _MemRegistry implements RegistryKeyValueStore {
@@ -53,6 +55,9 @@ class _TestAccountSwitchNotifier extends AccountSwitchNotifier {
 
 void main() {
   testWidgets('AccountSwitcherSheet renders accounts, active badge, and actions in light & dark themes', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+
     final manager = AccountManagerService(store: _MemRegistry());
     final session = AccountSessionService(
       store: _MemSecure(),
@@ -82,6 +87,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
           accountSwitchProvider.overrideWith((ref) {
             return _TestAccountSwitchNotifier(
               ref,
