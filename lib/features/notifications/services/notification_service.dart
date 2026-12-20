@@ -86,6 +86,7 @@ class NotificationService {
     final client = _client;
     if (client != null) {
       _authStateSubscription = client.auth.onAuthStateChange.listen((data) {
+        if (_isAccountSwitching) return;
         debugPrint('[NOTIFICATION] Supabase Auth event: ${data.event}');
         if (data.event == AuthChangeEvent.signedOut || data.session?.user == null) {
           debugPrint('[NOTIFICATION] Account switch/signout detected via AuthStateChange');
