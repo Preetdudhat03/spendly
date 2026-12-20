@@ -1303,11 +1303,19 @@ class FamilyNotifier extends StateNotifier<FamilyState> {
   final FamilyRepository _familyRepo;
   final Ref _ref;
   Timer? _debounceTimer;
+  StreamSubscription? _familiesSub;
+  StreamSubscription? _membersSub;
 
   FamilyNotifier(this._familyRepo, this._ref) : super(FamilyState.initial()) {
+    rebindHiveWatchers();
+  }
+
+  void rebindHiveWatchers() {
+    _familiesSub?.cancel();
+    _membersSub?.cancel();
     try {
-      HiveService.families.watch().listen((_) => _onHiveChanged());
-      HiveService.familyMembers.watch().listen((_) => _onHiveChanged());
+      _familiesSub = HiveService.families.watch().listen((_) => _onHiveChanged());
+      _membersSub = HiveService.familyMembers.watch().listen((_) => _onHiveChanged());
     } catch (_) {
       // Ignore in unit tests or before user boxes are initialized
     }
@@ -1320,6 +1328,8 @@ class FamilyNotifier extends StateNotifier<FamilyState> {
 
   @override
   void dispose() {
+    _familiesSub?.cancel();
+    _membersSub?.cancel();
     _debounceTimer?.cancel();
     super.dispose();
   }
@@ -1553,16 +1563,27 @@ class ExpenseNotifier extends StateNotifier<ExpenseState> {
   final FamilyRepository _familyRepo;
   final Ref _ref;
   Timer? _debounceTimer;
+  StreamSubscription? _expensesSub;
 
   ExpenseNotifier(this._expenseRepo, this._familyRepo, this._ref) : super(ExpenseState.initial()) {
-    HiveService.expenses.watch().listen((_) {
-      _debounceTimer?.cancel();
-      _debounceTimer = Timer(const Duration(milliseconds: 150), () => loadExpenses());
-    });
+    rebindHiveWatchers();
+  }
+
+  void rebindHiveWatchers() {
+    _expensesSub?.cancel();
+    try {
+      _expensesSub = HiveService.expenses.watch().listen((_) {
+        _debounceTimer?.cancel();
+        _debounceTimer = Timer(const Duration(milliseconds: 150), () => loadExpenses());
+      });
+    } catch (_) {
+      // Ignore in unit tests or before user boxes are initialized
+    }
   }
 
   @override
   void dispose() {
+    _expensesSub?.cancel();
     _debounceTimer?.cancel();
     super.dispose();
   }
@@ -1834,16 +1855,27 @@ class BudgetNotifier extends StateNotifier<BudgetState> {
   final BudgetRepository _budgetRepo;
   final FamilyRepository _familyRepo;
   Timer? _debounceTimer;
+  StreamSubscription? _budgetsSub;
 
   BudgetNotifier(this._budgetRepo, this._familyRepo) : super(BudgetState.initial()) {
-    HiveService.budgets.watch().listen((_) {
-      _debounceTimer?.cancel();
-      _debounceTimer = Timer(const Duration(milliseconds: 150), () => loadBudget());
-    });
+    rebindHiveWatchers();
+  }
+
+  void rebindHiveWatchers() {
+    _budgetsSub?.cancel();
+    try {
+      _budgetsSub = HiveService.budgets.watch().listen((_) {
+        _debounceTimer?.cancel();
+        _debounceTimer = Timer(const Duration(milliseconds: 150), () => loadBudget());
+      });
+    } catch (_) {
+      // Ignore in unit tests or before user boxes are initialized
+    }
   }
 
   @override
   void dispose() {
+    _budgetsSub?.cancel();
     _debounceTimer?.cancel();
     super.dispose();
   }
