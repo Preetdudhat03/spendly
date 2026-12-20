@@ -187,6 +187,16 @@ class AuthNotifier extends StateNotifier<AuthState> {
   final DbService _dbService;
   final Ref _ref;
   AuthDeepLinkService? _deepLinkService;
+  bool _isAccountSwitching = false;
+
+  void setAccountSwitching(bool switching) {
+    _isAccountSwitching = switching;
+  }
+
+  Future<void> syncFromActiveSession() async {
+    _isAccountSwitching = false;
+    await _updateStateFromProviders();
+  }
 
   AuthNotifier(this._dbService, this._ref) : super(AuthState.initial()) {
     // Listen to native Supabase Auth user changes
@@ -264,6 +274,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
   }
 
   Future<void> _updateStateFromProviders() async {
+    if (_isAccountSwitching) return;
     final user = _ref.read(currentUserProvider);
     if (user == null) {
       if (HiveService.currentUserId != HiveService.guestNamespace) {
@@ -301,7 +312,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
     final savedAvatar = state.avatarColor ??
         (user.userMetadata?['avatar_color'] as String?) ??
-        HiveService.settings.get('avatar_color') as String?;
+        (HiveService.getUserSetting('avatar_color', user.id) as String?);
 
     // Check if an authoritative email change just completed
     final confirmedEmail = user.email;
@@ -408,6 +419,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
       // 1. Native Supabase Auth sign-in
       try {
+        final wasGuestSession =
+            state.userId == null && HiveService.currentUserId == HiveService.guestNamespace;
         final client = Supabase.instance.client;
         final response = await client.auth
             .signInWithPassword(
@@ -416,7 +429,11 @@ class AuthNotifier extends StateNotifier<AuthState> {
             )
             .timeout(AuthConstants.networkTimeout);
         if (response.user != null) {
-          await _ref.read(syncServiceProvider).mergeLocalDataToCloud(response.user!.id);
+          if (wasGuestSession) {
+            await _ref.read(syncServiceProvider).mergeLocalDataToCloud(response.user!.id);
+          } else {
+            await HiveService.openUserBoxes(response.user!.id);
+          }
           await _updateStateFromProviders();
           return true;
         }
@@ -992,7 +1009,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
   Future<void> updateAvatarColor(String colorHex) async {
     try {
       await _dbService.updateMemberAvatarColor(colorHex);
-      await HiveService.settings.put('avatar_color', colorHex);
+      final currentId = state.userId ?? HiveService.currentUserId;
+      await HiveService.setUserSetting('avatar_color', colorHex, currentId);
       state = state.copyWith(avatarColor: colorHex);
       
       final user = _ref.read(currentUserProvider);
