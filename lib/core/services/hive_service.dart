@@ -183,11 +183,48 @@ class HiveService {
   // Global unencrypted settings box
   static Box<dynamic> get settings => Hive.box<dynamic>(settingsBox);
 
+  static const List<String> _knownBaseBoxes = [
+    profilesBox,
+    familiesBox,
+    familyMembersBox,
+    expensesBox,
+    budgetsBox,
+    pendingOperationsBox,
+    syncMetadataBox,
+    analyticsCacheBox,
+    syncLogBox,
+    notificationsBox,
+    notificationPreferencesBox,
+  ];
+
+  static String _extractBaseName(String boxName) {
+    for (final base in _knownBaseBoxes) {
+      if (boxName == base || boxName.startsWith('${base}_')) {
+        return base;
+      }
+    }
+    return boxName.split('_').first;
+  }
+
+  static dynamic getUserSetting(String key, [String? userId]) {
+    final uid = (userId != null && userId.isNotEmpty) ? userId : _activeUserId;
+    return settings.get('${key}_$uid');
+  }
+
+  static Future<void> setUserSetting(String key, dynamic value, [String? userId]) async {
+    final uid = (userId != null && userId.isNotEmpty) ? userId : _activeUserId;
+    if (value == null) {
+      await settings.delete('${key}_$uid');
+    } else {
+      await settings.put('${key}_$uid', value);
+    }
+  }
+
   static Box<T> _getOrFallback<T>(String boxName) {
     if (Hive.isBoxOpen(boxName)) {
       return Hive.box<T>(boxName);
     }
-    final baseName = boxName.split('_').first;
+    final baseName = _extractBaseName(boxName);
 
     // Fallback 1: check if active user box is open
     final activeBoxName = getUserBoxName(baseName);
