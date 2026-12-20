@@ -6,7 +6,9 @@ import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:spendly/core/providers/account_switch_provider.dart';
 import 'package:spendly/core/providers/state_providers.dart';
+import 'package:spendly/core/widgets/account_switcher_sheet.dart';
 import 'package:spendly/core/providers/settings_provider.dart';
 import 'package:spendly/features/analytics/providers/analytics_providers.dart';
 import 'package:spendly/core/widgets/capsule_top_bar.dart';
@@ -840,8 +842,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                             (Supabase.instance.client.auth
                                                     .currentUser?.userMetadata?[
                                                 'avatar_color'] as String?) ??
-                                            HiveService.settings
-                                                .get('avatar_color') as String?;
+                                            (HiveService.getUserSetting(
+                                                    'avatar_color',
+                                                    authState.userId)
+                                                as String?);
                                         Color userColor = accentColor;
                                         if (hex != null &&
                                             hex.startsWith('#') &&
@@ -1644,6 +1648,39 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   );
 
 
+                  final accountSwitchState = ref.watch(accountSwitchProvider);
+                  final savedCount = accountSwitchState.accounts.length;
+                  Widget switchAccountCard = Card(
+                    color: Theme.of(context).cardTheme.color,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      side: BorderSide(color: Theme.of(context).colorScheme.outline),
+                    ),
+                    child: ListTile(
+                      leading: Icon(
+                        Icons.switch_account_rounded,
+                        color: accentColor,
+                      ),
+                      title: const Text(
+                        'Switch Account',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      subtitle: Text(
+                        savedCount > 1
+                            ? '${authState.displayName ?? 'Active'} • $savedCount accounts on this device'
+                            : '${authState.email ?? 'Manage or add Spendly accounts'}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => showAccountSwitcherSheet(context),
+                    ),
+                  );
+
                   final lockState = ref.watch(appLockProvider);
                   Widget accountSecurityCard = Card(
                     color: Theme.of(context).cardTheme.color,
@@ -1978,6 +2015,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                 children: [
                                   userDetailsCard,
                                   const SizedBox(height: 16),
+                                  switchAccountCard,
+                                  const SizedBox(height: 16),
                                   familyCodeCard,
                                   const SizedBox(height: 24),
                                   accountSecurityCard,
@@ -2014,6 +2053,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         userDetailsCard,
+                        const SizedBox(height: 16),
+                        switchAccountCard,
                         const SizedBox(height: 16),
                         familyCodeCard,
                         const SizedBox(height: 16),
