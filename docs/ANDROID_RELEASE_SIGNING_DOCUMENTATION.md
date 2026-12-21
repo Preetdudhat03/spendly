@@ -102,13 +102,12 @@ android {
     signingConfigs {
         create("release") {
             val keyAliasProp = keystoreProperties.getProperty("keyAlias") 
-                ?: System.getenv("KEY_ALIAS") ?: "spendly"
+                ?: System.getenv("KEY_ALIAS")
             val keyPasswordProp = keystoreProperties.getProperty("keyPassword") 
-                ?: System.getenv("KEY_PASSWORD") ?: "spendlyapp2026"
+                ?: System.getenv("KEY_PASSWORD")
             val storePasswordProp = keystoreProperties.getProperty("storePassword") 
-                ?: System.getenv("STORE_PASSWORD") ?: "spendlyapp2026"
-            val storeFileProp = keystoreProperties.getProperty("storeFile") 
-                ?: "spendly-release.jks"
+                ?: System.getenv("STORE_PASSWORD")
+            val storeFileProp = keystoreProperties.getProperty("storeFile")
 
             keyAlias = keyAliasProp
             keyPassword = keyPasswordProp
@@ -159,44 +158,43 @@ We added an automated keystore decoding and configuration step before the build 
 ```yaml
       - name: Configure Android Release Signing Keystore
         env:
-          CUSTOM_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
         run: |
-          mkdir -p android/app
-          if [ -n "$CUSTOM_KEYSTORE_BASE64" ]; then
-            echo "Using custom ANDROID_KEYSTORE_BASE64 secret..."
-            echo "$CUSTOM_KEYSTORE_BASE64" | base64 --decode > android/app/spendly-release.jks
-          else
-            echo "Using persistent Spendly release signing key..."
-            echo "${{ env.DEFAULT_KEYSTORE_BASE64 }}" | base64 --decode > android/app/spendly-release.jks
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ] || [ -z "$STORE_PASSWORD" ]; then
+            echo "ERROR: Missing required Android signing secrets."
+            exit 1
           fi
-          
+
+          mkdir -p android/app
+          echo "$KEYSTORE_BASE64" | base64 --decode > android/app/spendly-release.jks
+
           cat <<EOF > android/key.properties
-          storePassword=${STORE_PASSWORD:-spendlyapp2026}
-          keyPassword=${KEY_PASSWORD:-spendlyapp2026}
-          keyAlias=${KEY_ALIAS:-spendly}
+          storePassword=$STORE_PASSWORD
+          keyPassword=$KEY_PASSWORD
+          keyAlias=$KEY_ALIAS
           storeFile=spendly-release.jks
           EOF
-          
+
           echo "Release signing configured successfully."
 ```
 
 #### Workflow Breakdown:
-1. **Base64 Decoding**: Decodes the 2048-bit PKCS12 keystore directly into `android/app/spendly-release.jks` on the CI runner.
-2. **Dynamic `key.properties` Generation**: Generates the matching `key.properties` file in `android/` containing the matching passwords and alias.
-3. **Dual Secret / Fallback Support**: Supports both custom GitHub repository secrets (`ANDROID_KEYSTORE_BASE64`) and the persistent default environment key (`DEFAULT_KEYSTORE_BASE64`), ensuring zero build failures.
+1. **Strict Secret Enforcement**: Fails fast if any of `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, or `ANDROID_STORE_PASSWORD` is missing.
+2. **Base64 Decoding**: Decodes the PKCS12 keystore directly into `android/app/spendly-release.jks` on the CI runner.
+3. **Dynamic `key.properties` Generation**: Generates the matching `key.properties` file in `android/` containing the matching passwords and alias.
 
 ---
 
 ### C. Local Configuration (`android/key.properties`)
 
-Created `android/key.properties` for local developer builds:
+Created `android/key.properties` (git-ignored) for local developer builds:
 ```properties
-storePassword=spendlyapp2026
-keyPassword=spendlyapp2026
-keyAlias=spendly
+storePassword=<YOUR_STORE_PASSWORD>
+keyPassword=<YOUR_KEY_PASSWORD>
+keyAlias=<YOUR_KEY_ALIAS>
 storeFile=spendly-release.jks
 ```
 
