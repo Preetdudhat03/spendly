@@ -42,24 +42,28 @@ android {
 
     signingConfigs {
         create("release") {
-            val keyAliasProp = keystoreProperties.getProperty("keyAlias") ?: System.getenv("KEY_ALIAS") ?: "spendly"
-            val keyPasswordProp = keystoreProperties.getProperty("keyPassword") ?: System.getenv("KEY_PASSWORD") ?: "spendlyapp2026"
-            val storePasswordProp = keystoreProperties.getProperty("storePassword") ?: System.getenv("STORE_PASSWORD") ?: "spendlyapp2026"
-            val storeFileProp = keystoreProperties.getProperty("storeFile") ?: "spendly-release.jks"
+            val keyAliasProp = keystoreProperties.getProperty("keyAlias") ?: System.getenv("KEY_ALIAS")
+            val keyPasswordProp = keystoreProperties.getProperty("keyPassword") ?: System.getenv("KEY_PASSWORD")
+            val storePasswordProp = keystoreProperties.getProperty("storePassword") ?: System.getenv("STORE_PASSWORD")
+            val storeFileProp = keystoreProperties.getProperty("storeFile")
 
-            keyAlias = keyAliasProp
-            keyPassword = keyPasswordProp
-            storePassword = storePasswordProp
+            if (!keyAliasProp.isNullOrBlank() && !keyPasswordProp.isNullOrBlank() && !storePasswordProp.isNullOrBlank()) {
+                keyAlias = keyAliasProp
+                keyPassword = keyPasswordProp
+                storePassword = storePasswordProp
 
-            val customStoreFile = file(storeFileProp)
-            val parentStoreFile = rootProject.file(storeFileProp)
-            val appStoreFile = file("spendly-release.jks")
-
-            storeFile = when {
-                customStoreFile.exists() -> customStoreFile
-                parentStoreFile.exists() -> parentStoreFile
-                appStoreFile.exists() -> appStoreFile
-                else -> null
+                val resolvedStoreFile = if (!storeFileProp.isNullOrBlank()) {
+                    val customStoreFile = file(storeFileProp)
+                    val parentStoreFile = rootProject.file(storeFileProp)
+                    when {
+                        customStoreFile.exists() -> customStoreFile
+                        parentStoreFile.exists() -> parentStoreFile
+                        else -> null
+                    }
+                } else {
+                    null
+                }
+                storeFile = resolvedStoreFile
             }
         }
     }
