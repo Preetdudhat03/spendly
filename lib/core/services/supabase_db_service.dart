@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:spendly/core/constants/auth_constants.dart';
 import 'package:spendly/core/services/db_service.dart';
 import 'package:spendly/core/services/hive_service.dart';
+import 'package:spendly/core/services/sync_service.dart';
 import 'package:spendly/core/utils/crypto_utils.dart';
 import 'package:spendly/core/utils/schema_validator.dart';
 import 'package:spendly/models/family.dart';
@@ -431,11 +432,18 @@ class SupabaseDbService implements DbService {
     // Pre-cache member names to map createdByName
     await getFamilyMembers();
 
-    final list = await _client
-        .from('expenses')
-        .select()
-        .eq('family_id', family.id)
-        .order('expense_date', ascending: false);
+    final list = await SyncService.fetchAllPaginated<Map<String, dynamic>>(
+      fetchPage: (from, to) async {
+        final rows = await _client
+            .from('expenses')
+            .select()
+            .eq('family_id', family.id)
+            .order('expense_date', ascending: false)
+            .order('id', ascending: false)
+            .range(from, to);
+        return List<Map<String, dynamic>>.from(rows);
+      },
+    );
 
     return list.map((data) {
       final createdBy = data['created_by'] as String;
@@ -449,8 +457,8 @@ class SupabaseDbService implements DbService {
         category: data['category'] as String,
         description: data['description'] as String? ?? '',
         paymentMethod: data['payment_method'] as String? ?? 'UPI',
-        expenseDate: DateTime.parse(data['expense_date'] as String),
-        createdAt: DateTime.parse(data['created_at'] as String),
+        expenseDate: DateTime.parse(data['expense_date'] as String).toLocal(),
+        createdAt: DateTime.parse(data['created_at'] as String).toLocal(),
         createdByName: name,
       );
     }).toList();
@@ -486,7 +494,7 @@ class SupabaseDbService implements DbService {
       'category': cleanCategory,
       'description': cleanDescription,
       'payment_method': cleanPaymentMethod,
-      'expense_date': cleanDate.toIso8601String(),
+      'expense_date': cleanDate.toUtc().toIso8601String(),
     }).select().single();
 
     return Expense(
@@ -497,8 +505,8 @@ class SupabaseDbService implements DbService {
       category: data['category'] as String,
       description: data['description'] as String? ?? '',
       paymentMethod: data['payment_method'] as String? ?? 'UPI',
-      expenseDate: DateTime.parse(data['expense_date'] as String),
-      createdAt: DateTime.parse(data['created_at'] as String),
+      expenseDate: DateTime.parse(data['expense_date'] as String).toLocal(),
+      createdAt: DateTime.parse(data['created_at'] as String).toLocal(),
       createdByName: displayName,
     );
   }
@@ -524,7 +532,7 @@ class SupabaseDbService implements DbService {
       'category': cleanCategory,
       'description': cleanDescription,
       'payment_method': cleanPaymentMethod,
-      'expense_date': cleanDate.toIso8601String(),
+      'expense_date': cleanDate.toUtc().toIso8601String(),
     }).eq('id', id).select().single();
 
     return Expense(
@@ -535,8 +543,8 @@ class SupabaseDbService implements DbService {
       category: data['category'] as String,
       description: data['description'] as String? ?? '',
       paymentMethod: data['payment_method'] as String? ?? 'UPI',
-      expenseDate: DateTime.parse(data['expense_date'] as String),
-      createdAt: DateTime.parse(data['created_at'] as String),
+      expenseDate: DateTime.parse(data['expense_date'] as String).toLocal(),
+      createdAt: DateTime.parse(data['created_at'] as String).toLocal(),
       createdByName: displayName,
     );
   }

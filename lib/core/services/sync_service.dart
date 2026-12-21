@@ -205,7 +205,7 @@ class SyncService {
         }).select().single();
 
         final newId = response['id'] as String;
-        final createdAt = DateTime.parse(response['created_at']);
+        final createdAt = DateTime.parse(response['created_at']).toLocal();
 
         if (localExpense != null) {
           final updatedExpense = ExpenseModel(

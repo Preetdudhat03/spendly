@@ -32,8 +32,8 @@ class Expense {
       category: json['category'] as String,
       description: json['description'] as String? ?? '',
       paymentMethod: json['payment_method'] as String? ?? 'UPI',
-      expenseDate: DateTime.parse(json['expense_date'] as String),
-      createdAt: DateTime.parse(json['created_at'] as String),
+      expenseDate: DateTime.parse(json['expense_date'] as String).toLocal(),
+      createdAt: DateTime.parse(json['created_at'] as String).toLocal(),
       createdByName: json['created_by_name'] as String? ?? 'Family Member',
     );
   }
@@ -47,8 +47,8 @@ class Expense {
       'category': category,
       'description': description,
       'payment_method': paymentMethod,
-      'expense_date': expenseDate.toIso8601String(),
-      'created_at': createdAt.toIso8601String(),
+      'expense_date': expenseDate.toUtc().toIso8601String(),
+      'created_at': createdAt.toUtc().toIso8601String(),
       'created_by_name': createdByName,
     };
   }
