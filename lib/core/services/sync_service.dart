@@ -342,8 +342,7 @@ class SyncService {
     );
   }
 
-  /// Generic paginated fetcher exposed for unit testing.
-  @visibleForTesting
+  /// Generic paginated fetcher for PostgREST queries.
   static Future<List<T>> fetchAllPaginated<T>({
     required Future<List<T>> Function(int from, int to) fetchPage,
     int pageSize = _expensePageSize,
