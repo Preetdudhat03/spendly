@@ -321,6 +321,48 @@ class SyncService {
     }
   }
 
+  static const int _expensePageSize = 1000;
+
+  /// Fetches all expenses for [familyId] using deterministic keyset-safe
+  /// pagination so families with >1000 rows never lose recent or older entries
+  /// to PostgREST's default 1000-row limit.
+  Future<List<Map<String, dynamic>>> _fetchAllExpensesForFamily(String familyId) async {
+    return fetchAllPaginated<Map<String, dynamic>>(
+      pageSize: _expensePageSize,
+      fetchPage: (from, to) async {
+        final rows = await _client
+            .from('expenses')
+            .select()
+            .eq('family_id', familyId)
+            .order('expense_date', ascending: false)
+            .order('id', ascending: false)
+            .range(from, to);
+        return List<Map<String, dynamic>>.from(rows);
+      },
+    );
+  }
+
+  /// Generic paginated fetcher exposed for unit testing.
+  @visibleForTesting
+  static Future<List<T>> fetchAllPaginated<T>({
+    required Future<List<T>> Function(int from, int to) fetchPage,
+    int pageSize = _expensePageSize,
+  }) async {
+    final all = <T>[];
+    var offset = 0;
+
+    while (true) {
+      final page = await fetchPage(offset, offset + pageSize - 1);
+      all.addAll(page);
+      if (page.length < pageSize) {
+        break;
+      }
+      offset += pageSize;
+    }
+
+    return all;
+  }
+
   Future<void> _pullLatestData() async {
     final nativeUser = _client.auth.currentUser;
     if (nativeUser == null) return;
@@ -426,8 +468,8 @@ class SyncService {
       await HiveService.budgets.deleteAll(budgetDeletions);
     }
 
-    // Pull Expenses (Batch updates into putAll)
-    final expensesList = await _client.from('expenses').select().eq('family_id', familyId);
+    // Pull Expenses (Paginated across all pages, then batch update into putAll)
+    final expensesList = await _fetchAllExpensesForFamily(familyId);
     final remoteExpenseIds = expensesList.map((e) => e['id'] as String).toSet();
     final Map<String, ExpenseModel> expenseUpdates = {};
     for (var e in expensesList) {
@@ -445,8 +487,8 @@ class SyncService {
           category: e['category'],
           description: e['description'] ?? '',
           paymentMethod: e['payment_method'] ?? 'UPI',
-          expenseDate: DateTime.parse(e['expense_date']),
-          createdAt: DateTime.parse(e['created_at']),
+          expenseDate: DateTime.parse(e['expense_date']).toLocal(),
+          createdAt: DateTime.parse(e['created_at']).toLocal(),
           createdByName: nameCache[createdBy] ?? 'Family Member',
         );
       }
