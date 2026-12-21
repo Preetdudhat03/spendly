@@ -1,9 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:spendly/core/providers/account_switch_provider.dart';
 import 'package:spendly/core/providers/state_providers.dart';
-import 'package:spendly/features/profile/views/manage_accounts_screen.dart';
 import 'package:spendly/features/auth/views/login_screen.dart';
 import 'package:spendly/features/auth/views/register_screen.dart';
 import 'package:spendly/features/auth/views/forgot_password_screen.dart';
@@ -33,21 +31,12 @@ final routerProvider = Provider<GoRouter>((ref) {
     redirect: (context, state) {
       final auth = ref.read(authProvider);
       final family = ref.read(familyProvider);
-      final accountSwitch = ref.read(accountSwitchProvider);
-
-      // Never trigger redirects mid-switch (prevents login flash or grey screen).
-      if (accountSwitch.isBusy) {
-        return null;
-      }
 
       if (auth.isInitializing) {
         return '/splash';
       }
 
       final isLoggedIn = auth.userId != null;
-      final isAddAccountFlow =
-          state.uri.queryParameters['mode'] == 'add_account' ||
-          accountSwitch.isAddingAccount;
 
       final publicRoutes = [
         '/login',
@@ -80,15 +69,6 @@ final routerProvider = Provider<GoRouter>((ref) {
       }
 
       // If they are logged in, prevent accessing public authentication routes
-      // UNLESS they are intentionally adding another account.
-      if (isAddAccountFlow &&
-          (state.matchedLocation == '/login' ||
-              state.matchedLocation == '/register' ||
-              state.matchedLocation == '/otp-verify' ||
-              state.matchedLocation == '/verify-email')) {
-        return null;
-      }
-
       if (state.matchedLocation == '/login' ||
           state.matchedLocation == '/register' ||
           state.matchedLocation == '/forgot-password' ||
@@ -122,15 +102,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/login',
-        builder: (context, state) {
-          final isAddAccount =
-              state.uri.queryParameters['mode'] == 'add_account';
-          final email = state.uri.queryParameters['email'];
-          return LoginScreen(
-            isAddAccountMode: isAddAccount,
-            prefillEmail: email,
-          );
-        },
+        builder: (context, state) => const LoginScreen(),
       ),
       GoRoute(
         path: '/register',
@@ -240,10 +212,6 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const AccountSecurityScreen(),
       ),
       GoRoute(
-        path: '/manage-accounts',
-        builder: (context, state) => const ManageAccountsScreen(),
-      ),
-      GoRoute(
         path: '/notifications',
         builder: (context, state) => const NotificationsPage(),
       ),
@@ -270,13 +238,6 @@ class _ProviderListenable extends ChangeNotifier {
       if (previous?.family?.id != next.family?.id ||
           previous?.hasLoaded != next.hasLoaded ||
           previous?.isLoading != next.isLoading) {
-        notifyListeners();
-      }
-    });
-    ref.listen(accountSwitchProvider, (previous, next) {
-      if (previous?.isBusy != next.isBusy ||
-          previous?.isAddingAccount != next.isAddingAccount ||
-          previous?.activeUserId != next.activeUserId) {
         notifyListeners();
       }
     });

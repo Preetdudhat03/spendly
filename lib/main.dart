@@ -9,10 +9,8 @@ import 'package:spendly/core/constants/config.dart';
 import 'package:spendly/core/services/db_provider.dart';
 import 'package:spendly/core/services/router_service.dart';
 import 'package:spendly/core/theme/app_theme.dart';
-import 'package:spendly/core/providers/account_switch_provider.dart';
 import 'package:spendly/core/providers/auth_providers.dart';
 import 'package:spendly/core/providers/settings_provider.dart';
-import 'package:spendly/core/services/account_switch_service.dart';
 import 'package:spendly/core/services/hive_service.dart';
 import 'package:spendly/core/services/migration_service.dart';
 import 'package:spendly/core/services/sync_service.dart';
@@ -139,51 +137,45 @@ class ConnectionListenerWidget extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // Force SyncService, NotificationService, and AccountSwitchNotifier to initialize and stay alive
+    // Force SyncService and NotificationService to initialize and stay alive
     ref.watch(syncServiceProvider);
     ref.watch(notificationServiceProvider);
-    final accountSwitchState = ref.watch(accountSwitchProvider);
 
-    if (!accountSwitchState.isBusy) {
-      return child;
-    }
-
-    final statusText = switch (accountSwitchState.status) {
-      AccountSwitchStatus.restoringSession => 'Restoring secure session...',
-      AccountSwitchStatus.initializingData => 'Loading account workspace...',
-      _ => 'Switching account...',
-    };
-
-    return Stack(
-      children: [
-        child,
-        Positioned.fill(
-          child: AbsorbPointer(
-            child: ColoredBox(
-              color: Theme.of(context).scaffoldBackgroundColor.withValues(alpha: 0.94),
-              child: Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const SizedBox(
-                      width: 32,
-                      height: 32,
-                      child: CircularProgressIndicator(strokeWidth: 2.8),
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      statusText,
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
-                    ),
-                  ],
-                ),
-              ),
+    // Listen to connection changes to show Toast Messages globally
+    {/*ref.listen<ConnectionStatus>(connectionProvider, (previous, next) {
+      if (next == ConnectionStatus.offline) {
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Row(
+              children: [
+                Icon(Icons.wifi_off, color: Colors.white),
+                SizedBox(width: 12),
+                Text('You are offline. Running in offline/cached mode.'),
+              ],
             ),
+            backgroundColor: Colors.amber,
+            duration: Duration(seconds: 4),
           ),
-        ),
-      ],
-    );
+        );
+      } else if (next == ConnectionStatus.online && previous == ConnectionStatus.offline) {
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Row(
+              children: [
+                Icon(Icons.wifi, color: Colors.white),
+                SizedBox(width: 12),
+                Text('You are online. Connected to Supabase!'),
+              ],
+            ),
+            backgroundColor: Colors.green,
+            duration: Duration(seconds: 3),
+          ),
+        );
+      }
+    });*/}
+
+    return child;
   }
 }

@@ -123,11 +123,6 @@ class NotificationsNotifier extends StateNotifier<NotificationsState> {
     state = NotificationsState.initial();
   }
 
-  void rebindHiveWatcher() {
-    _debounceTimer?.cancel();
-    _listenToHive();
-  }
-
   void _listenToHive() {
     _hiveSubscription?.cancel();
     try {

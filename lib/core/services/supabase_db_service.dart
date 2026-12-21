@@ -25,10 +25,6 @@ class SupabaseDbService implements DbService {
   // Cache of user ID -> display name to quickly populate createdByName on expenses
   final Map<String, String> _memberNamesCache = {};
 
-  void clearInMemoryCaches() {
-    _memberNamesCache.clear();
-  }
-
   // --- Authentication ---
 
   @override
@@ -620,7 +616,7 @@ class SupabaseDbService implements DbService {
     final userId = _client.auth.currentUser?.id;
     if (userId == null) return;
     debugPrint('Supabase DB: updateMemberAvatarColor requested for user $userId');
-    await HiveService.setUserSetting('avatar_color', colorHex, userId);
+    await HiveService.settings.put('avatar_color', colorHex);
     try {
       await _client.auth.updateUser(
         UserAttributes(

@@ -14,9 +14,6 @@ import 'package:spendly/core/repositories/expense_repository.dart';
 import 'package:spendly/core/repositories/budget_repository.dart';
 import 'package:spendly/core/repositories/family_repository.dart';
 import 'package:spendly/core/repositories/profile_repository.dart';
-import 'package:spendly/core/models/saved_account.dart';
-import 'package:spendly/core/services/account_manager_service.dart';
-import 'package:spendly/core/services/account_session_service.dart';
 import 'package:spendly/core/services/auth_deep_link_service.dart';
 import 'package:spendly/core/services/hive_service.dart';
 import 'package:spendly/core/services/db_provider.dart';
@@ -190,16 +187,6 @@ class AuthNotifier extends StateNotifier<AuthState> {
   final DbService _dbService;
   final Ref _ref;
   AuthDeepLinkService? _deepLinkService;
-  bool _isAccountSwitching = false;
-
-  void setAccountSwitching(bool switching) {
-    _isAccountSwitching = switching;
-  }
-
-  Future<void> syncFromActiveSession() async {
-    _isAccountSwitching = false;
-    await _updateStateFromProviders();
-  }
 
   AuthNotifier(this._dbService, this._ref) : super(AuthState.initial()) {
     // Listen to native Supabase Auth user changes
@@ -277,7 +264,6 @@ class AuthNotifier extends StateNotifier<AuthState> {
   }
 
   Future<void> _updateStateFromProviders() async {
-    if (_isAccountSwitching) return;
     final user = _ref.read(currentUserProvider);
     if (user == null) {
       if (HiveService.currentUserId != HiveService.guestNamespace) {
@@ -315,7 +301,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
     final savedAvatar = state.avatarColor ??
         (user.userMetadata?['avatar_color'] as String?) ??
-        (HiveService.getUserSetting('avatar_color', user.id) as String?);
+        HiveService.settings.get('avatar_color') as String?;
 
     // Check if an authoritative email change just completed
     final confirmedEmail = user.email;
@@ -422,8 +408,6 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
       // 1. Native Supabase Auth sign-in
       try {
-        final wasGuestSession =
-            state.userId == null && HiveService.currentUserId == HiveService.guestNamespace;
         final client = Supabase.instance.client;
         final response = await client.auth
             .signInWithPassword(
@@ -432,11 +416,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
             )
             .timeout(AuthConstants.networkTimeout);
         if (response.user != null) {
-          if (wasGuestSession) {
-            await _ref.read(syncServiceProvider).mergeLocalDataToCloud(response.user!.id);
-          } else {
-            await HiveService.openUserBoxes(response.user!.id);
-          }
+          await _ref.read(syncServiceProvider).mergeLocalDataToCloud(response.user!.id);
           await _updateStateFromProviders();
           return true;
         }
@@ -946,7 +926,6 @@ class AuthNotifier extends StateNotifier<AuthState> {
   }
 
   Future<void> signOut() async {
-    final signedOutUserId = state.userId;
     state = state.copyWith(isLoading: true);
     debugPrint('[NOTIFICATION] AuthNotifier.signOut started');
 
@@ -961,16 +940,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
     _ref.read(notificationsProvider.notifier).reset();
     _ref.read(notificationPreferencesProvider.notifier).reset();
 
-    // 3. Remove only this account's secure refresh token and mark it signedOut in registry
-    if (signedOutUserId != null && signedOutUserId.isNotEmpty) {
-      await AccountSessionService().deleteSession(signedOutUserId);
-      await AccountManagerService().updateAccountStatus(
-        signedOutUserId,
-        SavedAccountStatus.signedOut,
-      );
-    }
-
-    // 4. Clear local active user pointer and sign out
+    // 3. Clear local active user pointer and sign out
     await HiveService.settings.delete('active_user_id');
     await _dbService.signOut();
     await HiveService.openUserBoxes(HiveService.guestNamespace);
@@ -1022,8 +992,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
   Future<void> updateAvatarColor(String colorHex) async {
     try {
       await _dbService.updateMemberAvatarColor(colorHex);
-      final currentId = state.userId ?? HiveService.currentUserId;
-      await HiveService.setUserSetting('avatar_color', colorHex, currentId);
+      await HiveService.settings.put('avatar_color', colorHex);
       state = state.copyWith(avatarColor: colorHex);
       
       final user = _ref.read(currentUserProvider);
@@ -1316,19 +1285,11 @@ class FamilyNotifier extends StateNotifier<FamilyState> {
   final FamilyRepository _familyRepo;
   final Ref _ref;
   Timer? _debounceTimer;
-  StreamSubscription? _familiesSub;
-  StreamSubscription? _membersSub;
 
   FamilyNotifier(this._familyRepo, this._ref) : super(FamilyState.initial()) {
-    rebindHiveWatchers();
-  }
-
-  void rebindHiveWatchers() {
-    _familiesSub?.cancel();
-    _membersSub?.cancel();
     try {
-      _familiesSub = HiveService.families.watch().listen((_) => _onHiveChanged());
-      _membersSub = HiveService.familyMembers.watch().listen((_) => _onHiveChanged());
+      HiveService.families.watch().listen((_) => _onHiveChanged());
+      HiveService.familyMembers.watch().listen((_) => _onHiveChanged());
     } catch (_) {
       // Ignore in unit tests or before user boxes are initialized
     }
@@ -1341,8 +1302,6 @@ class FamilyNotifier extends StateNotifier<FamilyState> {
 
   @override
   void dispose() {
-    _familiesSub?.cancel();
-    _membersSub?.cancel();
     _debounceTimer?.cancel();
     super.dispose();
   }
@@ -1576,27 +1535,16 @@ class ExpenseNotifier extends StateNotifier<ExpenseState> {
   final FamilyRepository _familyRepo;
   final Ref _ref;
   Timer? _debounceTimer;
-  StreamSubscription? _expensesSub;
 
   ExpenseNotifier(this._expenseRepo, this._familyRepo, this._ref) : super(ExpenseState.initial()) {
-    rebindHiveWatchers();
-  }
-
-  void rebindHiveWatchers() {
-    _expensesSub?.cancel();
-    try {
-      _expensesSub = HiveService.expenses.watch().listen((_) {
-        _debounceTimer?.cancel();
-        _debounceTimer = Timer(const Duration(milliseconds: 150), () => loadExpenses());
-      });
-    } catch (_) {
-      // Ignore in unit tests or before user boxes are initialized
-    }
+    HiveService.expenses.watch().listen((_) {
+      _debounceTimer?.cancel();
+      _debounceTimer = Timer(const Duration(milliseconds: 150), () => loadExpenses());
+    });
   }
 
   @override
   void dispose() {
-    _expensesSub?.cancel();
     _debounceTimer?.cancel();
     super.dispose();
   }
@@ -1868,27 +1816,16 @@ class BudgetNotifier extends StateNotifier<BudgetState> {
   final BudgetRepository _budgetRepo;
   final FamilyRepository _familyRepo;
   Timer? _debounceTimer;
-  StreamSubscription? _budgetsSub;
 
   BudgetNotifier(this._budgetRepo, this._familyRepo) : super(BudgetState.initial()) {
-    rebindHiveWatchers();
-  }
-
-  void rebindHiveWatchers() {
-    _budgetsSub?.cancel();
-    try {
-      _budgetsSub = HiveService.budgets.watch().listen((_) {
-        _debounceTimer?.cancel();
-        _debounceTimer = Timer(const Duration(milliseconds: 150), () => loadBudget());
-      });
-    } catch (_) {
-      // Ignore in unit tests or before user boxes are initialized
-    }
+    HiveService.budgets.watch().listen((_) {
+      _debounceTimer?.cancel();
+      _debounceTimer = Timer(const Duration(milliseconds: 150), () => loadBudget());
+    });
   }
 
   @override
   void dispose() {
-    _budgetsSub?.cancel();
     _debounceTimer?.cancel();
     super.dispose();
   }

@@ -38,7 +38,6 @@ class NotificationService {
     }
   }
 
-  bool _isAccountSwitching = false;
   RealtimeChannel? _realtimeChannel;
   StreamSubscription<AuthState>? _authStateSubscription;
   String? _subscribedFamilyId;
@@ -86,7 +85,6 @@ class NotificationService {
     final client = _client;
     if (client != null) {
       _authStateSubscription = client.auth.onAuthStateChange.listen((data) {
-        if (_isAccountSwitching) return;
         debugPrint('[NOTIFICATION] Supabase Auth event: ${data.event}');
         if (data.event == AuthChangeEvent.signedOut || data.session?.user == null) {
           debugPrint('[NOTIFICATION] Account switch/signout detected via AuthStateChange');
@@ -107,26 +105,6 @@ class NotificationService {
     _authStateSubscription?.cancel();
     _cleanupRealtime();
     _pushService.dispose();
-  }
-
-  /// Pauses realtime notification listeners and reminders before an account switch
-  /// without destroying the saved Supabase session.
-  Future<void> pauseForAccountSwitch() async {
-    _isAccountSwitching = true;
-    _cleanupRealtime();
-    try {
-      await _localService.cancelReminder(1001);
-    } catch (e) {
-      debugPrint('[NOTIFICATION] Error cancelling reminder during switch: $e');
-    }
-    _subscribedUserId = null;
-    _subscribedFamilyId = null;
-  }
-
-  /// Resumes notification listeners and realtime subscription for the newly active account.
-  void resumeAfterAccountSwitch() {
-    _isAccountSwitching = false;
-    _onAuthOrFamilyChanged();
   }
 
   Future<void> onSignOut() async {
@@ -160,7 +138,6 @@ class NotificationService {
   }
 
   void _onAuthOrFamilyChanged() {
-    if (_isAccountSwitching) return;
     final client = _client;
     final supabaseUser = client?.auth.currentUser;
     final user = _ref.read(currentUserProvider);

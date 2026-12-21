@@ -18,18 +18,14 @@ class SyncService {
   final Ref _ref;
   final SupabaseClient _client = Supabase.instance.client;
   StreamSubscription? _connectivitySubscription;
-  StreamSubscription? _pendingOpsSubscription;
   Timer? _syncDebounceTimer;
   DateTime? _lastSyncFailureTime;
   bool _isSyncing = false;
-  bool _isPaused = false;
-  Completer<void>? _activeSyncCompleter;
 
   SyncService(this._ref);
 
   void initialize() {
     _connectivitySubscription = Connectivity().onConnectivityChanged.listen((results) {
-      if (_isPaused) return;
       final result = results.first;
       if (result == ConnectivityResult.mobile || 
           result == ConnectivityResult.wifi || 
@@ -39,12 +35,34 @@ class SyncService {
       }
     });
 
-    rebindPendingOpsWatcher();
+    // Automatically trigger sync whenever a new pending operation is added
+    HiveService.pendingOperations.watch().listen((event) {
+      if (event.deleted) return; // Ignore deletion events
+      if (_isSyncing || _ref.read(syncStateProvider)) return; // Ignore local changes during sync
+
+      // Cool-down: If last sync failed within 15s due to network issue, back off
+      if (_lastSyncFailureTime != null &&
+          DateTime.now().difference(_lastSyncFailureTime!) < const Duration(seconds: 15)) {
+        return;
+      }
+
+      _syncDebounceTimer?.cancel();
+      _syncDebounceTimer = Timer(const Duration(milliseconds: 500), () {
+        syncNow();
+      });
+    });
 
     // Only run initial sync if native user is already authenticated
     if (_client.auth.currentUser != null) {
+      debugPrint('--- CURRENT USER ---');
+      debugPrint(_client.auth.currentUser!.id);
+      debugPrint('--- PENDING OPS DUMP ---');
+      for (var op in HiveService.pendingOperations.values) {
+        debugPrint('Op: ${op.id}, type: ${op.type}, userId: ${op.userId}, retryCount: ${op.retryCount}');
+      }
+      debugPrint('-----------------');
+
       Future.microtask(() {
-        if (_isPaused) return;
         final hasStrandedData = HiveService.families.values.any((f) => f.createdBy?.startsWith('user_') ?? false);
         if (hasStrandedData) {
           mergeLocalDataToCloud(_client.auth.currentUser!.id);
@@ -55,83 +73,8 @@ class SyncService {
     }
   }
 
-  void rebindPendingOpsWatcher() {
-    _pendingOpsSubscription?.cancel();
-    _syncDebounceTimer?.cancel();
-    try {
-      _pendingOpsSubscription = HiveService.pendingOperations.watch().listen((event) {
-        if (_isPaused) return;
-        if (event.deleted) return; // Ignore deletion events
-        if (_isSyncing || _ref.read(syncStateProvider)) return; // Ignore local changes during sync
-
-        // Cool-down: If last sync failed within 15s due to network issue, back off
-        if (_lastSyncFailureTime != null &&
-            DateTime.now().difference(_lastSyncFailureTime!) < const Duration(seconds: 15)) {
-          return;
-        }
-
-        _syncDebounceTimer?.cancel();
-        _syncDebounceTimer = Timer(const Duration(milliseconds: 500), () {
-          if (!_isPaused) syncNow();
-        });
-      });
-    } catch (e) {
-      debugPrint('SyncService: Failed to bind pendingOperations watcher: $e');
-    }
-  }
-
-  /// Pauses background synchronization and waits for any in-flight sync cycle to finish.
-  Future<void> pause({Duration timeout = const Duration(seconds: 5)}) async {
-    _isPaused = true;
-    _syncDebounceTimer?.cancel();
-    if (_activeSyncCompleter != null && !_activeSyncCompleter!.isCompleted) {
-      try {
-        await _activeSyncCompleter!.future.timeout(timeout);
-      } catch (_) {}
-    }
-  }
-
-  /// Resumes background synchronization and rebinds box watchers for the active account.
-  void resume() {
-    _isPaused = false;
-    _lastSyncFailureTime = null;
-    rebindPendingOpsWatcher();
-  }
-
-  /// Flushes safe pending operations for the currently authenticated user without pulling.
-  Future<void> flushPendingOperationsForCurrentUser({
-    required String expectedUserId,
-    Duration timeout = const Duration(seconds: 4),
-  }) async {
-    final nativeUser = _client.auth.currentUser;
-    if (nativeUser == null || nativeUser.id != expectedUserId) return;
-    if (HiveService.currentUserId != expectedUserId) return;
-    if (_isSyncing) {
-      if (_activeSyncCompleter != null && !_activeSyncCompleter!.isCompleted) {
-        try {
-          await _activeSyncCompleter!.future.timeout(timeout);
-        } catch (_) {}
-      }
-      return;
-    }
-
-    _isSyncing = true;
-    _activeSyncCompleter = Completer<void>();
-    try {
-      await _pushPendingOperations().timeout(timeout);
-    } catch (e) {
-      debugPrint('SyncService: Pre-switch flush skipped/partial (ops preserved): $e');
-    } finally {
-      _isSyncing = false;
-      if (_activeSyncCompleter != null && !_activeSyncCompleter!.isCompleted) {
-        _activeSyncCompleter!.complete();
-      }
-    }
-  }
-
   void dispose() {
     _connectivitySubscription?.cancel();
-    _pendingOpsSubscription?.cancel();
     _syncDebounceTimer?.cancel();
   }
 
@@ -145,27 +88,21 @@ class SyncService {
   }
 
   Future<void> syncNow() async {
-    if (_isPaused || _isSyncing || _ref.read(syncStateProvider)) return;
+    if (_isSyncing || _ref.read(syncStateProvider)) return;
 
-    // Guard: Only sync if native user is logged in and matches active Hive namespace
+    // Guard: Only sync if native user is logged in
     final nativeUser = _client.auth.currentUser;
     if (nativeUser == null) {
       debugPrint('SyncService: Skipping sync as native user is not logged in.');
       return;
     }
-    if (HiveService.currentUserId != nativeUser.id) {
-      debugPrint('SyncService: Skipping sync due to Hive namespace mismatch (${HiveService.currentUserId} != ${nativeUser.id}).');
-      return;
-    }
 
     _isSyncing = true;
-    _activeSyncCompleter = Completer<void>();
     _ref.read(syncStateProvider.notifier).state = true;
     
     try {
       debugPrint('SyncService: Starting synchronization for user ${nativeUser.id}');
       await _pushPendingOperations();
-      if (_isPaused) return;
       await _pullLatestData();
       _lastSyncFailureTime = null;
       
@@ -184,9 +121,6 @@ class SyncService {
     } finally {
       _isSyncing = false;
       _ref.read(syncStateProvider.notifier).state = false;
-      if (_activeSyncCompleter != null && !_activeSyncCompleter!.isCompleted) {
-        _activeSyncCompleter!.complete();
-      }
     }
   }
 
@@ -204,9 +138,8 @@ class SyncService {
     int pushedCount = 0;
 
     for (final op in ops) {
-      if (_isPaused) break;
-      // Strict Sync Ownership Guard: Never upload an operation without an exact owner UUID match
-      if (op.userId == null || op.userId != nativeUser.id) {
+      // Sync Ownership Guard: Never upload an operation that does not belong to the active authenticated user
+      if (op.userId != null && op.userId != nativeUser.id && !op.userId!.startsWith('user_')) {
         debugPrint('SyncService: Skipping operation ${op.id} as userId (${op.userId}) does not match authenticated user (${nativeUser.id})');
         await HiveService.logSyncEvent('PUSH_SKIPPED', status: 'WARN', message: 'User mismatch for op ${op.id}');
         continue;
