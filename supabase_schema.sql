@@ -34,6 +34,7 @@ create table if not exists public.family_members (
   user_id uuid not null references auth.users(id) on delete cascade,
   role text not null check (role in ('admin', 'member')),
   joined_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
   unique(family_id, user_id)
 );
 
@@ -50,10 +51,12 @@ create table if not exists public.expenses (
   description text not null default '',
   payment_method text not null,
   expense_date timestamptz not null default now(),
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
 );
 
 create index if not exists idx_expenses_family_date on public.expenses(family_id, expense_date desc);
+create index if not exists idx_expenses_family_updated on public.expenses(family_id, updated_at desc);
 
 -- 5. Budgets Table
 create table if not exists public.budgets (
@@ -62,6 +65,7 @@ create table if not exists public.budgets (
   monthly_budget numeric(12, 2) not null check (monthly_budget >= 0),
   month integer not null check (month between 1 and 12),
   year integer not null check (year > 2000),
+  updated_at timestamptz not null default now(),
   unique(family_id, month, year)
 );
 

@@ -143,3 +143,72 @@ begin
 end;
 $$ language plpgsql security definer;
 
+
+-- ==============================================================================
+-- Incremental Sync (updated_at) & Supabase Realtime Migration
+-- ==============================================================================
+
+alter table if exists public.expenses
+  add column if not exists updated_at timestamptz not null default now();
+
+alter table if exists public.budgets
+  add column if not exists updated_at timestamptz not null default now();
+
+alter table if exists public.family_members
+  add column if not exists updated_at timestamptz not null default now();
+
+create index if not exists idx_expenses_family_updated
+  on public.expenses(family_id, updated_at desc);
+
+create or replace function public.set_updated_at()
+returns trigger as $$
+begin
+  new.updated_at = now();
+  return new;
+end;
+$$ language plpgsql;
+
+drop trigger if exists trg_expenses_updated_at on public.expenses;
+create trigger trg_expenses_updated_at
+  before update on public.expenses
+  for each row execute function public.set_updated_at();
+
+drop trigger if exists trg_budgets_updated_at on public.budgets;
+create trigger trg_budgets_updated_at
+  before update on public.budgets
+  for each row execute function public.set_updated_at();
+
+drop trigger if exists trg_family_members_updated_at on public.family_members;
+create trigger trg_family_members_updated_at
+  before update on public.family_members
+  for each row execute function public.set_updated_at();
+
+-- Ensure DELETE events in Realtime include old row identifiers
+alter table if exists public.expenses replica identity full;
+alter table if exists public.budgets replica identity full;
+alter table if exists public.family_members replica identity full;
+
+-- Add tables to supabase_realtime publication idempotently
+do $$
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    if not exists (
+      select 1 from pg_publication_tables
+      where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'expenses'
+    ) then
+      alter publication supabase_realtime add table public.expenses;
+    end if;
+    if not exists (
+      select 1 from pg_publication_tables
+      where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'budgets'
+    ) then
+      alter publication supabase_realtime add table public.budgets;
+    end if;
+    if not exists (
+      select 1 from pg_publication_tables
+      where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'family_members'
+    ) then
+      alter publication supabase_realtime add table public.family_members;
+    end if;
+  end if;
+end $$;
