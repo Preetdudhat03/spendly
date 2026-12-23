@@ -22,6 +22,9 @@ import 'package:spendly/features/notifications/presentation/pages/notifications_
 final GlobalKey<NavigatorState> rootNavigatorKey =
     GlobalKey<NavigatorState>(debugLabel: 'spendlyRootNav');
 
+/// Set to true when launched from the Quick-Add App Shortcut or Home Screen Widget.
+final pendingQuickAddProvider = StateProvider<bool>((ref) => false);
+
 final routerProvider = Provider<GoRouter>((ref) {
   return GoRouter(
     navigatorKey: rootNavigatorKey,
@@ -90,7 +93,20 @@ final routerProvider = Provider<GoRouter>((ref) {
       }
 
       if (hasFamily && isSettingUpFamily) {
+        if (ref.read(pendingQuickAddProvider)) {
+          ref.read(pendingQuickAddProvider.notifier).state = false;
+          return '/add';
+        }
         return '/home';
+      }
+
+      if (hasFamily && ref.read(pendingQuickAddProvider)) {
+        Future.microtask(() {
+          ref.read(pendingQuickAddProvider.notifier).state = false;
+        });
+        if (state.matchedLocation != '/add') {
+          return '/add';
+        }
       }
 
       return null;
@@ -238,6 +254,11 @@ class _ProviderListenable extends ChangeNotifier {
       if (previous?.family?.id != next.family?.id ||
           previous?.hasLoaded != next.hasLoaded ||
           previous?.isLoading != next.isLoading) {
+        notifyListeners();
+      }
+    });
+    ref.listen(pendingQuickAddProvider, (previous, next) {
+      if (next == true) {
         notifyListeners();
       }
     });

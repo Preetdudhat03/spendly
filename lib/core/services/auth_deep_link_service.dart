@@ -57,6 +57,9 @@ class AuthDeepLinkService {
     }
 
     final host = uri.host.toLowerCase();
+    if (host == 'add-expense') {
+      return AuthCallbackResult(kind: AuthCallbackKind.ignored, uri: uri);
+    }
     if (!_allowedHosts.contains(host)) {
       return AuthCallbackResult(
         kind: AuthCallbackKind.error,

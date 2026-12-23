@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'package:app_links/app_links.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -130,13 +132,44 @@ class SpendlyApp extends ConsumerWidget {
   }
 }
 
-class ConnectionListenerWidget extends ConsumerWidget {
+class ConnectionListenerWidget extends ConsumerStatefulWidget {
   final Widget child;
 
   const ConnectionListenerWidget({super.key, required this.child});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ConnectionListenerWidget> createState() =>
+      _ConnectionListenerWidgetState();
+}
+
+class _ConnectionListenerWidgetState extends ConsumerState<ConnectionListenerWidget> {
+  StreamSubscription<Uri>? _quickAddLinkSub;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!kIsWeb) {
+      final appLinks = AppLinks();
+      appLinks.getInitialLink().then(_handleQuickAddUri).catchError((_) {});
+      _quickAddLinkSub = appLinks.uriLinkStream.listen(_handleQuickAddUri, onError: (_) {});
+    }
+  }
+
+  void _handleQuickAddUri(Uri? uri) {
+    if (uri == null) return;
+    if (uri.scheme.toLowerCase() == 'spendly' && uri.host.toLowerCase() == 'add-expense') {
+      ref.read(pendingQuickAddProvider.notifier).state = true;
+    }
+  }
+
+  @override
+  void dispose() {
+    _quickAddLinkSub?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     // Force SyncService and NotificationService to initialize and stay alive
     ref.watch(syncServiceProvider);
     ref.watch(notificationServiceProvider);
@@ -176,6 +209,6 @@ class ConnectionListenerWidget extends ConsumerWidget {
       }
     });*/}
 
-    return child;
+    return widget.child;
   }
 }
