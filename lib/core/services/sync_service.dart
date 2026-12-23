@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -14,15 +15,82 @@ import 'package:spendly/core/providers/state_providers.dart';
 
 final syncStateProvider = StateProvider<bool>((ref) => false);
 
+class SyncQueueStatus {
+  final int pendingCount;
+  final int failedCount;
+  final String? lastError;
+
+  const SyncQueueStatus({
+    this.pendingCount = 0,
+    this.failedCount = 0,
+    this.lastError,
+  });
+
+  bool get hasPending => pendingCount > 0;
+  bool get hasFailed => failedCount > 0;
+  bool get isEmpty => pendingCount == 0 && failedCount == 0;
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is SyncQueueStatus &&
+        other.pendingCount == pendingCount &&
+        other.failedCount == failedCount &&
+        other.lastError == lastError;
+  }
+
+  @override
+  int get hashCode => Object.hash(pendingCount, failedCount, lastError);
+}
+
+SyncQueueStatus _computeQueueStatus() {
+  var pending = 0;
+  var failed = 0;
+  String? lastError;
+  for (final op in HiveService.pendingOperations.values) {
+    if (op.retryCount >= 3) {
+      failed++;
+      lastError ??= op.lastError;
+    } else {
+      pending++;
+    }
+  }
+  return SyncQueueStatus(
+    pendingCount: pending,
+    failedCount: failed,
+    lastError: lastError,
+  );
+}
+
+final syncQueueStatusProvider = StreamProvider<SyncQueueStatus>((ref) async* {
+  yield _computeQueueStatus();
+  await for (final _ in HiveService.pendingOperations.watch()) {
+    yield _computeQueueStatus();
+  }
+});
+
 class SyncService {
   final Ref _ref;
   final SupabaseClient _client = Supabase.instance.client;
   StreamSubscription? _connectivitySubscription;
+  StreamSubscription? _pendingOpsSubscription;
+  RealtimeChannel? _realtimeChannel;
+  String? _subscribedFamilyId;
   Timer? _syncDebounceTimer;
+  Timer? _realtimeDebounceTimer;
   DateTime? _lastSyncFailureTime;
+  int _consecutiveFailures = 0;
   bool _isSyncing = false;
 
   SyncService(this._ref);
+
+  /// Computes exponential backoff duration: 15s, 30s, 60s, 120s, 240s, capped at 300s.
+  static Duration computeBackoffDuration(int consecutiveFailures) {
+    if (consecutiveFailures <= 0) return Duration.zero;
+    final exponent = math.min(consecutiveFailures - 1, 5);
+    final seconds = math.min(15 * (1 << exponent), 300);
+    return Duration(seconds: seconds);
+  }
 
   void initialize() {
     _connectivitySubscription = Connectivity().onConnectivityChanged.listen((results) {
@@ -31,18 +99,20 @@ class SyncService {
           result == ConnectivityResult.wifi || 
           result == ConnectivityResult.ethernet) {
         _lastSyncFailureTime = null; // Reset failure timer on network change
+        _consecutiveFailures = 0;
         syncNow();
       }
     });
 
     // Automatically trigger sync whenever a new pending operation is added
-    HiveService.pendingOperations.watch().listen((event) {
+    _pendingOpsSubscription = HiveService.pendingOperations.watch().listen((event) {
       if (event.deleted) return; // Ignore deletion events
       if (_isSyncing || _ref.read(syncStateProvider)) return; // Ignore local changes during sync
 
-      // Cool-down: If last sync failed within 15s due to network issue, back off
+      // Exponential backoff cool-down on consecutive failures
+      final backoff = computeBackoffDuration(_consecutiveFailures);
       if (_lastSyncFailureTime != null &&
-          DateTime.now().difference(_lastSyncFailureTime!) < const Duration(seconds: 15)) {
+          DateTime.now().difference(_lastSyncFailureTime!) < backoff) {
         return;
       }
 
@@ -75,7 +145,124 @@ class SyncService {
 
   void dispose() {
     _connectivitySubscription?.cancel();
+    _pendingOpsSubscription?.cancel();
     _syncDebounceTimer?.cancel();
+    _realtimeDebounceTimer?.cancel();
+    _unsubscribeRealtime();
+  }
+
+  void _unsubscribeRealtime() {
+    final channel = _realtimeChannel;
+    if (channel != null) {
+      _realtimeChannel = null;
+      _subscribedFamilyId = null;
+      try {
+        _client.removeChannel(channel);
+      } catch (e) {
+        debugPrint('SyncService: Error removing realtime channel: $e');
+      }
+    }
+  }
+
+  void _subscribeToRealtime(String familyId) {
+    if (_subscribedFamilyId == familyId && _realtimeChannel != null) return;
+    _unsubscribeRealtime();
+
+    _subscribedFamilyId = familyId;
+    final channel = _client.channel('spendly_family_$familyId');
+
+    channel
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'expenses',
+          filter: PostgresChangeFilter(
+            type: PostgresChangeFilterType.eq,
+            column: 'family_id',
+            value: familyId,
+          ),
+          callback: _handleExpenseRealtimeEvent,
+        )
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'budgets',
+          filter: PostgresChangeFilter(
+            type: PostgresChangeFilterType.eq,
+            column: 'family_id',
+            value: familyId,
+          ),
+          callback: (_) => _scheduleRealtimeSync(),
+        )
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'family_members',
+          filter: PostgresChangeFilter(
+            type: PostgresChangeFilterType.eq,
+            column: 'family_id',
+            value: familyId,
+          ),
+          callback: (_) => _scheduleRealtimeSync(),
+        )
+        .subscribe();
+
+    _realtimeChannel = channel;
+    debugPrint('SyncService: Subscribed to Realtime updates for family $familyId');
+  }
+
+  void _scheduleRealtimeSync() {
+    _realtimeDebounceTimer?.cancel();
+    _realtimeDebounceTimer = Timer(const Duration(milliseconds: 400), () {
+      syncNow();
+    });
+  }
+
+  Future<void> _handleExpenseRealtimeEvent(PostgresChangePayload payload) async {
+    try {
+      if (payload.eventType == PostgresChangeEvent.delete) {
+        final oldId = payload.oldRecord['id'] as String?;
+        if (oldId != null && HiveService.expenses.containsKey(oldId)) {
+          await HiveService.expenses.delete(oldId);
+          _ref.read(expenseProvider.notifier).loadExpenses();
+        }
+        return;
+      }
+
+      final record = payload.newRecord;
+      final id = record['id'] as String?;
+      if (id == null) return;
+
+      final hasPendingUpdate = HiveService.pendingOperations.values.any(
+        (op) => op.type == 'UPDATE_EXPENSE' && op.payload['id'] == id,
+      );
+      if (hasPendingUpdate) return;
+
+      final createdBy = record['created_by'] as String? ?? '';
+      final member = HiveService.familyMembers.values
+          .where((m) => m.userId == createdBy)
+          .firstOrNull;
+
+      await HiveService.expenses.put(
+        id,
+        ExpenseModel(
+          id: id,
+          familyId: record['family_id'] as String,
+          createdBy: createdBy,
+          amount: (record['amount'] as num).toDouble(),
+          category: record['category'] as String,
+          description: record['description'] as String? ?? '',
+          paymentMethod: record['payment_method'] as String? ?? 'UPI',
+          expenseDate: DateTime.parse(record['expense_date'] as String).toLocal(),
+          createdAt: DateTime.parse(record['created_at'] as String).toLocal(),
+          createdByName: member?.displayName ?? 'Family Member',
+        ),
+      );
+      _ref.read(expenseProvider.notifier).loadExpenses();
+    } catch (e) {
+      debugPrint('SyncService: Realtime expense event error: $e');
+      _scheduleRealtimeSync();
+    }
   }
 
   bool _isNetworkError(Object error) {
@@ -87,7 +274,7 @@ class SyncService {
            str.contains('timeout');
   }
 
-  Future<void> syncNow() async {
+  Future<void> syncNow({bool forceFullSync = false}) async {
     if (_isSyncing || _ref.read(syncStateProvider)) return;
 
     // Guard: Only sync if native user is logged in
@@ -101,10 +288,11 @@ class SyncService {
     _ref.read(syncStateProvider.notifier).state = true;
     
     try {
-      debugPrint('SyncService: Starting synchronization for user ${nativeUser.id}');
+      debugPrint('SyncService: Starting synchronization for user ${nativeUser.id} (forceFull=$forceFullSync)');
       await _pushPendingOperations();
-      await _pullLatestData();
+      await _pullLatestData(forceFullSync: forceFullSync);
       _lastSyncFailureTime = null;
+      _consecutiveFailures = 0;
       
       await HiveService.logSyncEvent('SYNC', status: 'SUCCESS', message: 'Sync complete');
       await HiveService.updateUserRegistry(
@@ -116,12 +304,31 @@ class SyncService {
       debugPrint('SyncService: Synchronization complete');
     } catch (e) {
       _lastSyncFailureTime = DateTime.now();
+      _consecutiveFailures++;
       await HiveService.logSyncEvent('SYNC', status: 'ERROR', message: e.toString());
-      debugPrint('SyncService: Synchronization failed: $e');
+      debugPrint('SyncService: Synchronization failed (attempt $_consecutiveFailures): $e');
     } finally {
       _isSyncing = false;
       _ref.read(syncStateProvider.notifier).state = false;
     }
+  }
+
+  /// Resets failed (dead-lettered) operations and triggers an immediate full sync.
+  Future<void> retryFailedOperations() async {
+    final failedOps = HiveService.pendingOperations.values
+        .where((op) => op.retryCount >= 3 || op.syncStatus == 'FAILED')
+        .toList();
+
+    for (final op in failedOps) {
+      op.retryCount = 0;
+      op.syncStatus = 'PENDING';
+      op.lastError = null;
+      await op.save();
+    }
+
+    _lastSyncFailureTime = null;
+    _consecutiveFailures = 0;
+    await syncNow(forceFullSync: true);
   }
 
   Future<void> _pushPendingOperations() async {
