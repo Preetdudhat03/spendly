@@ -530,11 +530,38 @@ class SyncService {
 
   static const int _expensePageSize = 1000;
 
-  /// Fetches all expenses for [familyId] using deterministic keyset-safe
-  /// pagination so families with >1000 rows never lose recent or older entries
-  /// to PostgREST's default 1000-row limit.
-  Future<List<Map<String, dynamic>>> _fetchAllExpensesForFamily(String familyId) async {
-    return fetchAllPaginated<Map<String, dynamic>>(
+  /// Fetches expenses for [familyId] using deterministic pagination.
+  /// When [since] is provided, performs an incremental delta pull using `updated_at`.
+  Future<({List<Map<String, dynamic>> rows, bool isIncremental})> _fetchExpensesForFamily(
+    String familyId, {
+    DateTime? since,
+  }) async {
+    if (since != null) {
+      try {
+        final sinceIso = since.toUtc().toIso8601String();
+        final deltaRows = await fetchAllPaginated<Map<String, dynamic>>(
+          pageSize: _expensePageSize,
+          fetchPage: (from, to) async {
+            final rows = await _client
+                .from('expenses')
+                .select()
+                .eq('family_id', familyId)
+                .gte('updated_at', sinceIso)
+                .order('updated_at', ascending: false)
+                .order('id', ascending: false)
+                .range(from, to);
+            return List<Map<String, dynamic>>.from(rows);
+          },
+        );
+        return (rows: deltaRows, isIncremental: true);
+      } catch (e) {
+        final msg = e.toString().toLowerCase();
+        if (!msg.contains('updated_at')) rethrow;
+        debugPrint('SyncService: updated_at column unavailable, falling back to full pull.');
+      }
+    }
+
+    final fullRows = await fetchAllPaginated<Map<String, dynamic>>(
       pageSize: _expensePageSize,
       fetchPage: (from, to) async {
         final rows = await _client
@@ -547,6 +574,7 @@ class SyncService {
         return List<Map<String, dynamic>>.from(rows);
       },
     );
+    return (rows: fullRows, isIncremental: false);
   }
 
   /// Generic paginated fetcher for PostgREST queries.
@@ -569,7 +597,7 @@ class SyncService {
     return all;
   }
 
-  Future<void> _pullLatestData() async {
+  Future<void> _pullLatestData({bool forceFullSync = false}) async {
     final nativeUser = _client.auth.currentUser;
     if (nativeUser == null) return;
     final userId = nativeUser.id;
@@ -594,6 +622,9 @@ class SyncService {
     }
 
     if (familyId == null) return;
+
+    // Ensure Realtime subscription is active for this family
+    _subscribeToRealtime(familyId);
 
     // Pull Family
     final familyData = await _client.from('families').select().eq('id', familyId).single();
@@ -674,8 +705,13 @@ class SyncService {
       await HiveService.budgets.deleteAll(budgetDeletions);
     }
 
-    // Pull Expenses (Paginated across all pages, then batch update into putAll)
-    final expensesList = await _fetchAllExpensesForFamily(familyId);
+    // Pull Expenses (Incremental delta pull when cursor exists, else full paginated pull)
+    final cursorKey = 'last_sync_timestamp_$familyId';
+    final lastSyncMeta = forceFullSync ? null : HiveService.syncMetadata.get(cursorKey);
+    final sinceCursor = lastSyncMeta?.value.subtract(const Duration(seconds: 5));
+
+    final fetchResult = await _fetchExpensesForFamily(familyId, since: sinceCursor);
+    final expensesList = fetchResult.rows;
     final remoteExpenseIds = expensesList.map((e) => e['id'] as String).toSet();
     final Map<String, ExpenseModel> expenseUpdates = {};
     for (var e in expensesList) {
@@ -703,24 +739,35 @@ class SyncService {
       await HiveService.expenses.putAll(expenseUpdates);
     }
 
-    final localExpenseIds = HiveService.expenses.keys.cast<String>().toList();
-    final expenseDeletions = <String>[];
-    for (final id in localExpenseIds) {
-      final e = HiveService.expenses.get(id);
-      if (e != null && e.familyId == familyId && !remoteExpenseIds.contains(id) && !id.startsWith('local_')) {
-        expenseDeletions.add(id);
+    // Only reconcile deletions against remoteExpenseIds during a full pull
+    if (!fetchResult.isIncremental) {
+      final localExpenseIds = HiveService.expenses.keys.cast<String>().toList();
+      final expenseDeletions = <String>[];
+      for (final id in localExpenseIds) {
+        final e = HiveService.expenses.get(id);
+        if (e != null && e.familyId == familyId && !remoteExpenseIds.contains(id) && !id.startsWith('local_')) {
+          expenseDeletions.add(id);
+        }
+      }
+      if (expenseDeletions.isNotEmpty) {
+        await HiveService.expenses.deleteAll(expenseDeletions);
       }
     }
-    if (expenseDeletions.isNotEmpty) {
-      await HiveService.expenses.deleteAll(expenseDeletions);
-    }
 
-    final syncMeta = SyncMetadataModel(
-      key: 'last_sync_timestamp',
-      value: DateTime.now(),
+    final syncNowTime = DateTime.now();
+    await HiveService.syncMetadata.put(
+      cursorKey,
+      SyncMetadataModel(key: cursorKey, value: syncNowTime),
     );
-    await HiveService.syncMetadata.put('last_sync_timestamp', syncMeta);
-    await HiveService.logSyncEvent('PULL', status: 'SUCCESS', itemsPulled: expensesList.length);
+    await HiveService.syncMetadata.put(
+      'last_sync_timestamp',
+      SyncMetadataModel(key: 'last_sync_timestamp', value: syncNowTime),
+    );
+    await HiveService.logSyncEvent(
+      fetchResult.isIncremental ? 'PULL_DELTA' : 'PULL',
+      status: 'SUCCESS',
+      itemsPulled: expensesList.length,
+    );
 
     Future.microtask(() {
       try {
