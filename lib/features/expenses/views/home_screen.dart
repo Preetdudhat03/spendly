@@ -11,6 +11,7 @@ import 'package:spendly/features/expenses/widgets/home_header.dart';
 import 'package:spendly/features/expenses/widgets/home_spending_calendar_card.dart';
 import 'package:spendly/features/expenses/widgets/recent_transactions_section.dart';
 import 'package:spendly/features/expenses/widgets/spending_metric_card.dart';
+import 'package:spendly/features/expenses/widgets/sync_status_banner.dart';
 import 'package:go_router/go_router.dart';
 import 'package:spendly/features/notifications/providers/notification_providers.dart';
 import 'package:spendly/main.dart';
@@ -51,7 +52,7 @@ class HomeScreen extends ConsumerWidget {
                   edgeOffset: contentTopPadding,
                   onRefresh: () async {
                     ref.read(connectionProvider.notifier).checkConnection();
-                    await ref.read(syncServiceProvider).syncNow();
+                    await ref.read(syncServiceProvider).syncNow(forceFullSync: true);
                   },
                   child: SingleChildScrollView(
                     physics: const AlwaysScrollableScrollPhysics(),
@@ -104,6 +105,7 @@ class HomeScreen extends ConsumerWidget {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     const SizedBox(height: 8),
+                                    const SyncStatusBanner(),
                                     greetingWidget,
                                     const SizedBox(height: 20),
                                     heroWidget,
@@ -135,6 +137,7 @@ class HomeScreen extends ConsumerWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             const SizedBox(height: 8),
+                            const SyncStatusBanner(),
                             greetingWidget,
                             const SizedBox(height: 20),
                             heroWidget,
