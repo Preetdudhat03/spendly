@@ -95,6 +95,3 @@ void main() {
   });
 }
 
-import 'package:spendly/core/services/auth_deep_link_service.dart';
-
-void registerSyncAndShortcutTests() {}
