@@ -157,6 +157,16 @@ alter table if exists public.budgets
 alter table if exists public.family_members
   add column if not exists updated_at timestamptz not null default now();
 
+-- Keep backup tables (from supabase_backup_triggers.sql) in sync with SELECT NEW.*
+alter table if exists public.expenses_backup
+  add column if not exists updated_at timestamptz not null default now();
+
+alter table if exists public.budgets_backup
+  add column if not exists updated_at timestamptz not null default now();
+
+alter table if exists public.family_members_backup
+  add column if not exists updated_at timestamptz not null default now();
+
 create index if not exists idx_expenses_family_updated
   on public.expenses(family_id, updated_at desc);
 
