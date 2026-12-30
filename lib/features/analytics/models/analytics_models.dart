@@ -114,6 +114,8 @@ class ExpenseAnalyticsInput {
   final DateTime expenseDate;
   final String createdBy;
   final String createdByName;
+  final String direction;
+  final String scope;
 
   const ExpenseAnalyticsInput({
     required this.id,
@@ -124,6 +126,8 @@ class ExpenseAnalyticsInput {
     required this.expenseDate,
     required this.createdBy,
     required this.createdByName,
+    this.direction = 'expense',
+    this.scope = 'family',
   });
 }
 

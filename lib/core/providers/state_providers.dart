@@ -1595,17 +1595,32 @@ class ExpenseNotifier extends StateNotifier<ExpenseState> {
   final FamilyRepository _familyRepo;
   final Ref _ref;
   Timer? _debounceTimer;
+  StreamSubscription? _expensesWatchSub;
+  StreamSubscription<String>? _boxSwitchSub;
 
   ExpenseNotifier(this._expenseRepo, this._familyRepo, this._ref) : super(ExpenseState.initial()) {
-    HiveService.expenses.watch().listen((_) {
-      _debounceTimer?.cancel();
-      _debounceTimer = Timer(const Duration(milliseconds: 150), () => loadExpenses());
+    _bindHiveWatcher();
+    _boxSwitchSub = HiveService.userBoxesChanged.listen((_) {
+      _bindHiveWatcher();
+      loadExpenses();
     });
+  }
+
+  void _bindHiveWatcher() {
+    _expensesWatchSub?.cancel();
+    try {
+      _expensesWatchSub = HiveService.expenses.watch().listen((_) {
+        _debounceTimer?.cancel();
+        _debounceTimer = Timer(const Duration(milliseconds: 150), () => loadExpenses());
+      });
+    } catch (_) {}
   }
 
   @override
   void dispose() {
     _debounceTimer?.cancel();
+    _expensesWatchSub?.cancel();
+    _boxSwitchSub?.cancel();
     super.dispose();
   }
 
@@ -1617,9 +1632,10 @@ class ExpenseNotifier extends StateNotifier<ExpenseState> {
     if (state.isLoading) return;
 
     try {
-      final activeUserId = HiveService.settings.get('active_user_id') ?? '';
+      final activeUserId = _ref.read(authProvider).userId ??
+          (HiveService.settings.get('active_user_id') as String? ?? '');
       final familyId = _familyRepo.getCurrentFamily(activeUserId)?.id ?? '';
-      final expenses = _expenseRepo.getExpenses(familyId);
+      final expenses = _expenseRepo.getExpenses(familyId, userId: activeUserId);
       final newState = ExpenseState(isLoading: false, expenses: expenses);
       if (state != newState) {
         state = newState;
@@ -1635,6 +1651,14 @@ class ExpenseNotifier extends StateNotifier<ExpenseState> {
     required String description,
     required String paymentMethod,
     required DateTime expenseDate,
+    String? scope,
+    String direction = TransactionDirection.expense,
+    String? merchant,
+    String? paymentAccountId,
+    String? paymentAccountLabel,
+    String? referenceId,
+    String entrySource = EntrySource.manual,
+    double? confidenceScore,
   }) async {
     state = state.copyWith(isLoading: true, error: null);
     try {
@@ -1642,6 +1666,8 @@ class ExpenseNotifier extends StateNotifier<ExpenseState> {
       final activeUserId = authUserId ?? (HiveService.settings.get('active_user_id') as String? ?? '');
       final family = _familyRepo.getCurrentFamily(activeUserId);
       final familyId = family?.id ?? '';
+      final effectiveScope = scope ??
+          (familyId.isEmpty ? ExpenseScope.personal : ExpenseScope.family);
       final displayName = _ref.read(authProvider).displayName ??
           Supabase.instance.client.auth.currentUser?.userMetadata?['display_name'] as String? ??
           HiveService.profiles.get(activeUserId)?.displayName ??
@@ -1656,6 +1682,14 @@ class ExpenseNotifier extends StateNotifier<ExpenseState> {
         paymentMethod: paymentMethod,
         expenseDate: expenseDate,
         createdByName: displayName,
+        scope: effectiveScope,
+        direction: direction,
+        merchant: merchant,
+        paymentAccountId: paymentAccountId,
+        paymentAccountLabel: paymentAccountLabel,
+        referenceId: referenceId,
+        entrySource: entrySource,
+        confidenceScore: confidenceScore,
       );
       state = state.copyWith(isLoading: false);
       // Reload expenses list
@@ -1663,8 +1697,8 @@ class ExpenseNotifier extends StateNotifier<ExpenseState> {
       // Trigger background sync
       _ref.read(syncServiceProvider).syncNow();
 
-      // Emit notifications
-      if (familyId.isNotEmpty) {
+      // Emit notifications only for family-scoped expenses (never leak personal records)
+      if (familyId.isNotEmpty && newExpense.isFamily && newExpense.isExpense) {
         _ref.read(notificationServiceProvider).notifyExpenseAdded(
           familyId: familyId,
           expenseId: newExpense.id,
@@ -1679,7 +1713,10 @@ class ExpenseNotifier extends StateNotifier<ExpenseState> {
         if (budget != null && budget.monthlyBudget > 0) {
           final now = DateTime.now();
           final familyMonthExpenses = state.expenses.where((e) {
-            return e.expenseDate.year == now.year && e.expenseDate.month == now.month;
+            return e.isFamily &&
+                e.isExpense &&
+                e.expenseDate.year == now.year &&
+                e.expenseDate.month == now.month;
           });
           final familyMonthTotal = familyMonthExpenses.fold<double>(0, (sum, item) => sum + item.amount);
           _ref.read(notificationServiceProvider).checkBudgetThresholds(

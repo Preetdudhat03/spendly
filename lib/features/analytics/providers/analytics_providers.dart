@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart'; // for compute
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:spendly/core/providers/state_providers.dart';
+import 'package:spendly/core/services/hive_service.dart';
 import 'package:spendly/models/expense.dart';
 import '../models/analytics_models.dart';
 
@@ -773,13 +774,14 @@ final analyticsMemberFilterProvider = StateProvider<String?>((ref) {
 
 // Params for the isolate computation
 
-// Primary Analytics Calculations Provider
-// Global cache to prevent recomputation on tab switch or irrelevant state changes
+// User-scoped cache prevents leaking analytics across account switches
+String? _cachedAnalyticsOwnerKey;
 AnalyticsState? _cachedAnalyticsState;
 int? _cachedInputHash;
 
 final analyticsProvider =
     StateNotifierProvider<AnalyticsNotifier, AnalyticsState>((ref) {
+      final authState = ref.watch(authProvider);
       final expenseState = ref.watch(expenseProvider);
       final budgetState = ref.watch(budgetProvider);
       final familyState = ref.watch(familyProvider);
@@ -794,11 +796,13 @@ final analyticsProvider =
         filterType: filterType,
         customRange: customRange,
         selectedMemberId: selectedMemberId,
+        ownerKey: '${authState.userId ?? HiveService.currentUserId}:${familyState.family?.id ?? 'personal'}',
       );
     });
 
 class AnalyticsNotifier extends StateNotifier<AnalyticsState> {
   int _currentRequestId = 0;
+  final String _ownerKey;
   AnalyticsNotifier({
     required ExpenseState expenseState,
     required BudgetState budgetState,
@@ -806,7 +810,9 @@ class AnalyticsNotifier extends StateNotifier<AnalyticsState> {
     required AnalyticsFilterType filterType,
     required DateTimeRange? customRange,
     required String? selectedMemberId,
-  }) : super(AnalyticsNotifier._createInitialState(
+    String ownerKey = 'default',
+  }) : _ownerKey = ownerKey,
+       super(AnalyticsNotifier._createInitialState(
           filterType,
           customRange,
           hasHistoricalExpenses: expenseState.expenses.isNotEmpty,
@@ -1021,6 +1027,8 @@ class AnalyticsNotifier extends StateNotifier<AnalyticsState> {
               expenseDate: e.expenseDate,
               createdBy: e.createdBy,
               createdByName: e.createdByName,
+              direction: e.direction,
+              scope: e.scope,
             ),
           )
           .toList(),
@@ -1036,25 +1044,38 @@ class AnalyticsNotifier extends StateNotifier<AnalyticsState> {
       selectedMemberId: selectedMemberId,
       now: DateTime.now(),
       calculationVersion:
-          1, // You could increment this to force cache invalidation
+          2, // Incremented for direction/scope-aware calculation
     );
 
-    // Calculate a fast hash of the inputs
+    // Calculate a fast hash of the inputs (including all mutable fields)
     final currentHash = Object.hash(
+      _ownerKey,
       input.budgetLimit,
       input.activeMembersCount,
       input.filterTypeIndex,
       input.customRange?.start,
       input.customRange?.end,
       input.selectedMemberId,
-      Object.hashAll(expenseState.expenses.map((e) => e.id)),
       Object.hashAll(
-        expenseState.expenses.map((e) => e.amount),
-      ), // Catches edits to same ID
+        expenseState.expenses.map(
+          (e) => Object.hash(
+            e.id,
+            e.amount,
+            e.expenseDate,
+            e.category,
+            e.description,
+            e.paymentMethod,
+            e.scope,
+            e.direction,
+          ),
+        ),
+      ),
     );
 
-    if (_cachedInputHash == currentHash && _cachedAnalyticsState != null) {
-      // Return immediately from memory cache without running isolate
+    if (_cachedAnalyticsOwnerKey == _ownerKey &&
+        _cachedInputHash == currentHash &&
+        _cachedAnalyticsState != null) {
+      // Return immediately from owner-scoped memory cache without running isolate
       state = _cachedAnalyticsState!;
       return;
     }
@@ -1072,6 +1093,7 @@ class AnalyticsNotifier extends StateNotifier<AnalyticsState> {
         for (var e in expenseState.expenses) e.id: e,
       };
       final newState = AnalyticsState.fromResult(result, originalExpensesMap);
+      _cachedAnalyticsOwnerKey = _ownerKey;
       _cachedAnalyticsState = newState;
       _cachedInputHash = currentHash;
       state = newState;
@@ -1224,6 +1246,8 @@ class AnalyticsNotifier extends StateNotifier<AnalyticsState> {
           0.0;
 
     for (var e in params.expenses) {
+      // Transfers, income, and refunds must never count as spending totals
+      if (e.direction != TransactionDirection.expense) continue;
       if (params.selectedMemberId != null &&
           e.createdBy != params.selectedMemberId)
         continue;

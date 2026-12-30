@@ -77,11 +77,12 @@ class HomeFinancialSummary {
     final refNow = now ?? DateTime.now();
     final prevMonthDate = DateTime(refNow.year, refNow.month - 1, 1);
 
-    // 1. Personal Scope: strictly filter by authenticated user's UUID.
+    // 1. Personal Scope: strictly filter by authenticated user's UUID and expense direction.
     // Never fall back to familyExpenses when currentUserId is null/empty.
+    // Transfers, income, and refunds never inflate personal spending totals.
     final bool hasValidUser = currentUserId != null && currentUserId.isNotEmpty;
     final Iterable<Expense> personalExpenses = hasValidUser
-        ? familyExpenses.where((e) => e.createdBy == currentUserId)
+        ? familyExpenses.where((e) => e.createdBy == currentUserId && e.isExpense)
         : const <Expense>[];
 
     double personalTodayTotal = 0.0;
@@ -111,9 +112,12 @@ class HomeFinancialSummary {
       previousMonthTotal: personalPrevMonthTotal > 0 ? personalPrevMonthTotal : null,
     );
 
-    // 2. Family Scope: all valid expenses belonging to the active family.
+    // 2. Family Scope: strictly family-scoped expenses (`isFamily && isExpense`).
+    // Personal expenses never leak into family spending or family budget usage.
     double familyMonthTotal = 0.0;
-    for (final exp in familyExpenses) {
+    final familyScopedExpenses =
+        familyExpenses.where((e) => e.isFamily && e.isExpense).toList();
+    for (final exp in familyScopedExpenses) {
       final d = exp.expenseDate;
       if (d.year == refNow.year && d.month == refNow.month) {
         familyMonthTotal += exp.amount;
@@ -122,7 +126,7 @@ class HomeFinancialSummary {
 
     final familySummary = FamilyFinancialSummary(
       monthTotal: familyMonthTotal,
-      allExpenses: familyExpenses,
+      allExpenses: familyScopedExpenses,
     );
 
     // 3. Family Budget Scope: handle missing/zero budget and overspending safely.
