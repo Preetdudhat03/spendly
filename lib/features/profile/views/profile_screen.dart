@@ -37,6 +37,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   void _showEditBudgetDialog(double currentBudget) {
     _budgetController.text = CurrencyFormatter.toEditString(currentBudget);
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final symbol = ref.read(settingsProvider).currencySymbol;
     final accentColor = isDark ? const Color(0xFF818CF8) : Theme.of(context).colorScheme.primary;
 
     showDialog(
@@ -86,13 +87,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
                 decoration: InputDecoration(
                   labelText: 'Budget Limit',
-                  prefixText: '₹ ',
+                  prefixText: '$symbol ',
                   prefixStyle: TextStyle(
                     fontWeight: FontWeight.w800,
                     fontSize: 16,
                     color: accentColor,
                   ),
-                  prefixIcon: const Icon(Icons.currency_rupee_rounded, size: 20),
+                  prefixIcon: const Icon(Icons.payments_outlined, size: 20),
                   filled: true,
                   fillColor: isDark
                       ? const Color(0xFF0F172A).withValues(alpha: 0.6)
@@ -135,7 +136,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         if (newBudget >= 0) {
                           ref.read(budgetProvider.notifier).setBudget(newBudget);
                           Navigator.pop(context);
-                          SpendlyToast.showSuccess(context, 'Monthly budget updated to ₹${newBudget.toStringAsFixed(2)}');
+                          SpendlyToast.showSuccess(
+                            context,
+                            'Monthly budget updated to ${CurrencyFormatter.format(newBudget, symbol: symbol, forceDecimals: true)}',
+                          );
                         }
                       },
                       style: ElevatedButton.styleFrom(
@@ -729,12 +733,17 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final familyState = ref.watch(familyProvider);
     final budgetState = ref.watch(budgetProvider);
     final expenseState = ref.watch(expenseProvider);
+    final currentSettings = ref.watch(settingsProvider);
 
+    final hasFamily = familyState.family != null;
     final familyCode = familyState.family?.familyCode ?? 'NO-CODE';
     final familyName = familyState.family?.name ?? 'My Family';
     final currentBudget = budgetState.currentBudget?.monthlyBudget ?? 20000.0;
 
-    final currencyFormat = NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 2);
+    final currencyFormat = CurrencyFormatter.numberFormat(
+      symbol: currentSettings.currencySymbol,
+      decimalDigits: 2,
+    );
     final topInset = MediaQuery.of(context).padding.top;
     final contentTopPadding = topInset + 58.0;
 
@@ -1561,6 +1570,88 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     accentColor: accentColor,
                   );
 
+                  Widget personalModeCard = Card(
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(24),
+                      side: BorderSide(
+                        color: isDark
+                            ? const Color(0xFF334155)
+                            : const Color(0xFFE2E8F0),
+                        width: 1,
+                      ),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(20.0),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(Icons.person_outline_rounded,
+                                  color: accentColor),
+                              const SizedBox(width: 8),
+                              Text(
+                                'Personal Mode',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .titleMedium
+                                    ?.copyWith(fontWeight: FontWeight.w800),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            'You are tracking finances privately. Create or join a family anytime to collaborate on shared budgets and expenses.',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          SizedBox(
+                            width: double.infinity,
+                            child: ElevatedButton.icon(
+                              onPressed: () => context.push('/family-setup'),
+                              icon: const Icon(Icons.group_add_rounded,
+                                  size: 18),
+                              label: const Text('CREATE OR JOIN FAMILY'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+
+                  Widget paymentAccountsCard = Card(
+                    color: Theme.of(context).cardTheme.color,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      side: BorderSide(
+                          color: Theme.of(context).colorScheme.outline),
+                    ),
+                    child: ListTile(
+                      leading: Icon(
+                        Icons.account_balance_wallet_outlined,
+                        color: accentColor,
+                      ),
+                      title: const Text('Payment Accounts',
+                          style: TextStyle(fontWeight: FontWeight.bold)),
+                      subtitle: Text(
+                        'Manage bank, UPI, card & cash accounts',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color:
+                              Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => context.push('/payment-accounts'),
+                    ),
+                  );
+
                   Widget reportsCard = Card(
                     elevation: 0,
                     shape: RoundedRectangleBorder(
@@ -1978,8 +2069,15 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                 children: [
                                   userDetailsCard,
                                   const SizedBox(height: 16),
-                                  familyCodeCard,
-                                  const SizedBox(height: 24),
+                                  if (hasFamily) ...[
+                                    familyCodeCard,
+                                    const SizedBox(height: 16),
+                                  ] else ...[
+                                    personalModeCard,
+                                    const SizedBox(height: 16),
+                                  ],
+                                  paymentAccountsCard,
+                                  const SizedBox(height: 16),
                                   accountSecurityCard,
                                   const SizedBox(height: 16),
                                   appPreferencesCard,
@@ -1996,10 +2094,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
-                                  familyBudgetCard,
-                                  const SizedBox(height: 16),
-                                  familyMembersCard,
-                                  const SizedBox(height: 16),
+                                  if (hasFamily) ...[
+                                    familyBudgetCard,
+                                    const SizedBox(height: 16),
+                                    familyMembersCard,
+                                    const SizedBox(height: 16),
+                                  ],
                                   reportsCard,
                                 ],
                               ),
@@ -2015,11 +2115,18 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       children: [
                         userDetailsCard,
                         const SizedBox(height: 16),
-                        familyCodeCard,
-                        const SizedBox(height: 16),
-                        familyBudgetCard,
-                        const SizedBox(height: 16),
-                        familyMembersCard,
+                        if (hasFamily) ...[
+                          familyCodeCard,
+                          const SizedBox(height: 16),
+                          familyBudgetCard,
+                          const SizedBox(height: 16),
+                          familyMembersCard,
+                          const SizedBox(height: 16),
+                        ] else ...[
+                          personalModeCard,
+                          const SizedBox(height: 16),
+                        ],
+                        paymentAccountsCard,
                         const SizedBox(height: 16),
                         reportsCard,
                         const SizedBox(height: 32),

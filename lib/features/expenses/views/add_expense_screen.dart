@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import 'package:spendly/core/providers/payment_account_provider.dart';
+import 'package:spendly/core/providers/settings_provider.dart';
 import 'package:spendly/core/providers/state_providers.dart';
 import 'package:spendly/core/utils/schema_validator.dart';
 import 'package:spendly/core/utils/currency_formatter.dart';
@@ -9,6 +12,8 @@ import 'package:spendly/core/widgets/capsule_top_bar.dart';
 import 'package:spendly/core/widgets/spendly_date_picker.dart';
 import 'package:spendly/features/expenses/widgets/expense_detail_modal.dart';
 import 'package:spendly/core/widgets/spendly_toast.dart';
+import 'package:spendly/models/expense.dart';
+import 'package:spendly/models/payment_account.dart';
 
 // Provider to hold quick-add categories selected from home screen
 final selectedCategoryProvider = StateProvider<String?>((ref) => null);
@@ -29,6 +34,8 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
 
   String? _selectedCategory;
   String _paymentMethod = 'UPI';
+  String? _selectedScopeOverride;
+  String? _selectedAccountId;
   DateTime _selectedDate = DateTime.now();
 
   final List<Map<String, dynamic>> _categoriesList = [
@@ -106,12 +113,31 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
       return;
     }
 
+    final hasFamily = ref.read(familyProvider).family != null;
+    final effectiveScope = hasFamily
+        ? (_selectedScopeOverride ?? ExpenseScope.family)
+        : ExpenseScope.personal;
+
+    final accountsState = ref.read(paymentAccountsProvider);
+    PaymentAccount? selectedAccount;
+    if (_selectedAccountId != null) {
+      for (final a in accountsState.accounts) {
+        if (a.id == _selectedAccountId) {
+          selectedAccount = a;
+          break;
+        }
+      }
+    }
+
     final success = await ref.read(expenseProvider.notifier).addExpense(
           amount: amount,
           category: _selectedCategory!,
           description: desc.isEmpty ? _selectedCategory! : desc,
           paymentMethod: _paymentMethod,
           expenseDate: _selectedDate,
+          scope: effectiveScope,
+          paymentAccountId: selectedAccount?.id,
+          paymentAccountLabel: selectedAccount?.displayLabel,
         );
 
     if (!mounted) return;
@@ -132,6 +158,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
     setState(() {
       _selectedCategory = null;
       _paymentMethod = 'UPI';
+      _selectedAccountId = null;
       _selectedDate = DateTime.now();
     });
   }
@@ -146,6 +173,16 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
   @override
   Widget build(BuildContext context) {
     final expenseState = ref.watch(expenseProvider);
+    final familyState = ref.watch(familyProvider);
+    final accountsState = ref.watch(paymentAccountsProvider);
+    final currencySymbol = ref.watch(settingsProvider).currencySymbol;
+    final hasFamily = familyState.family != null;
+    final effectiveScope = hasFamily
+        ? (_selectedScopeOverride ?? ExpenseScope.family)
+        : ExpenseScope.personal;
+    final scopedAccounts = accountsState.accounts
+        .where((a) => !a.isArchived && a.scope == effectiveScope)
+        .toList();
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
@@ -223,7 +260,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                             letterSpacing: -1.5,
                           ),
                           decoration: InputDecoration(
-                            hintText: '₹0',
+                            hintText: '${currencySymbol}0',
                             hintStyle: TextStyle(
                               fontSize: 48,
                               fontWeight: FontWeight.w800,
@@ -250,7 +287,87 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                       ],
                     ),
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 20),
+
+                  // 1b. SCOPE SELECTOR (Personal vs Family)
+                  if (hasFamily) ...[
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Expense Scope',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: colorScheme.onSurface,
+                            letterSpacing: -0.2,
+                          ),
+                        ),
+                        Text(
+                          effectiveScope == ExpenseScope.personal
+                              ? 'Private to you'
+                              : 'Shared with family',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    SegmentedButton<String>(
+                      segments: const [
+                        ButtonSegment(
+                          value: ExpenseScope.family,
+                          label: Text('Family'),
+                          icon: Icon(Icons.groups_rounded, size: 18),
+                        ),
+                        ButtonSegment(
+                          value: ExpenseScope.personal,
+                          label: Text('Personal'),
+                          icon: Icon(Icons.lock_outline_rounded, size: 18),
+                        ),
+                      ],
+                      selected: {effectiveScope},
+                      onSelectionChanged: (selection) {
+                        setState(() {
+                          _selectedScopeOverride = selection.first;
+                          _selectedAccountId = null;
+                        });
+                      },
+                    ),
+                    const SizedBox(height: 20),
+                  ] else ...[
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: colorScheme.primary.withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(100),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.lock_outline_rounded,
+                                size: 14, color: colorScheme.primary),
+                            const SizedBox(width: 6),
+                            Text(
+                              'Personal Scope',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: colorScheme.primary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
 
                   // 2. CATEGORY SELECTOR
                   Row(
@@ -455,6 +572,59 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                       );
                     }).toList(),
                   ),
+                  const SizedBox(height: 16),
+
+                  // 3b. OPTIONAL PAYMENT ACCOUNT SELECTOR
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Payment Account',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: colorScheme.onSurface,
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () => context.push('/payment-accounts'),
+                        style: TextButton.styleFrom(
+                          padding: EdgeInsets.zero,
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        child: Text(
+                          scopedAccounts.isEmpty ? '+ Add Account' : 'Manage',
+                          style: const TextStyle(
+                              fontSize: 12, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (scopedAccounts.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: scopedAccounts.map((acc) {
+                        final isSelected = _selectedAccountId == acc.id;
+                        return ChoiceChip(
+                          label: Text(acc.displayLabel),
+                          selected: isSelected,
+                          onSelected: (selected) {
+                            setState(() {
+                              _selectedAccountId = selected ? acc.id : null;
+                              if (selected) {
+                                _paymentMethod =
+                                    PaymentAccountType.legacyMethodFor(
+                                        acc.accountType);
+                              }
+                            });
+                          },
+                        );
+                      }).toList(),
+                    ),
+                  ],
                   const SizedBox(height: 24),
 
                   // 4. DESCRIPTION FIELD
