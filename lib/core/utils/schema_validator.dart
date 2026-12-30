@@ -328,4 +328,97 @@ class SchemaValidator {
     }
     return year;
   }
+
+  static String validateScope(String? scope) {
+    final clean = (scope ?? '').trim().toLowerCase();
+    if (!validScopes.contains(clean)) {
+      throw const SchemaValidationException('Scope must be personal or family.');
+    }
+    return clean;
+  }
+
+  static String validateDirection(String? direction) {
+    final clean = (direction ?? '').trim().toLowerCase();
+    if (!validDirections.contains(clean)) {
+      throw const SchemaValidationException(
+          'Direction must be expense, income, refund, or transfer.');
+    }
+    return clean;
+  }
+
+  static String validateEntrySource(String? source) {
+    final clean = (source ?? '').trim().toLowerCase();
+    if (!validEntrySources.contains(clean)) {
+      throw const SchemaValidationException('Invalid transaction entry source.');
+    }
+    return clean;
+  }
+
+  static String validateAccountName(String? name) {
+    if (name == null || name.trim().isEmpty) {
+      throw const SchemaValidationException('Account name cannot be empty.');
+    }
+    final clean = name.trim();
+    if (clean.length < 2 || clean.length > 40) {
+      throw const SchemaValidationException(
+          'Account name must be between 2 and 40 characters.');
+    }
+    if (clean.contains('<') || clean.contains('>')) {
+      throw const SchemaValidationException(
+          'Account name contains invalid characters.');
+    }
+    if (_sensitivePanLikeRegExp.hasMatch(clean)) {
+      throw const SchemaValidationException(
+          'Do not enter full card or bank account numbers. Use last 4 digits only.');
+    }
+    return clean;
+  }
+
+  static String validateAccountType(String? accountType) {
+    final clean = (accountType ?? '').trim().toLowerCase();
+    if (!validAccountTypes.contains(clean)) {
+      throw const SchemaValidationException('Invalid payment account type.');
+    }
+    return clean;
+  }
+
+  static String? validateInstitutionName(String? institution) {
+    if (institution == null || institution.trim().isEmpty) return null;
+    final clean = institution.trim();
+    if (clean.length > 50) {
+      throw const SchemaValidationException(
+          'Institution name must be 50 characters or less.');
+    }
+    if (clean.contains('<') || clean.contains('>')) {
+      throw const SchemaValidationException(
+          'Institution name contains invalid characters.');
+    }
+    if (_sensitivePanLikeRegExp.hasMatch(clean)) {
+      throw const SchemaValidationException(
+          'Do not enter sensitive card or account numbers.');
+    }
+    return clean;
+  }
+
+  static String? validateLast4(String? last4) {
+    if (last4 == null || last4.trim().isEmpty) return null;
+    final clean = last4.trim();
+    if (!_last4RegExp.hasMatch(clean)) {
+      throw const SchemaValidationException(
+          'Last 4 digits must contain exactly 4 numeric digits.');
+    }
+    return clean;
+  }
+
+  static double validateOpeningBalance(double? balance) {
+    if (balance == null || balance.isNaN || balance.isInfinite) {
+      throw const SchemaValidationException(
+          'Opening balance must be a valid number.');
+    }
+    if (balance.abs() > 100000000.0) {
+      throw const SchemaValidationException(
+          'Opening balance exceeds supported bounds.');
+    }
+    return double.parse(balance.toStringAsFixed(2));
+  }
 }
