@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:spendly/core/providers/state_providers.dart';
 import 'package:spendly/core/utils/schema_validator.dart';
 import 'package:spendly/core/widgets/capsule_top_bar.dart';
@@ -58,6 +59,12 @@ class _FamilySetupScreenState extends ConsumerState<FamilySetupScreen> {
     }
     _joinController.text = code;
     await _joinFamily();
+  }
+
+  Future<void> _continuePersonally() async {
+    await ref.read(familyProvider.notifier).continuePersonally();
+    if (!mounted) return;
+    context.go('/home');
   }
 
   void _showError(String message) {
@@ -482,6 +489,71 @@ class _FamilySetupScreenState extends ConsumerState<FamilySetupScreen> {
                     ),
                   );
 
+                  Widget personalModeCard = Card(
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(24),
+                      side: BorderSide(
+                        color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
+                        width: 1,
+                      ),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(20.0),
+                      child: Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: accentColor.withValues(alpha: isDark ? 0.2 : 0.1),
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            child: Icon(
+                              Icons.person_outline_rounded,
+                              color: accentColor,
+                              size: 24,
+                            ),
+                          ),
+                          const SizedBox(width: 16),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Track Finances Solo',
+                                  style: theme.textTheme.titleMedium?.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  'Use Spendly privately without a family group. You can create or join a family anytime later.',
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          OutlinedButton(
+                            onPressed: _continuePersonally,
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
+                            child: const Text(
+                              'Continue Personally',
+                              style: TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+
                   if (isWide) {
                     return Center(
                       child: Container(
@@ -500,6 +572,8 @@ class _FamilySetupScreenState extends ConsumerState<FamilySetupScreen> {
                                 Expanded(child: joinFamilyCard),
                               ],
                             ),
+                            const SizedBox(height: 24),
+                            personalModeCard,
                           ],
                         ),
                       ),
@@ -536,6 +610,8 @@ class _FamilySetupScreenState extends ConsumerState<FamilySetupScreen> {
                         ),
                         const SizedBox(height: 20),
                         joinFamilyCard,
+                        const SizedBox(height: 20),
+                        personalModeCard,
                       ],
                     );
                   }
