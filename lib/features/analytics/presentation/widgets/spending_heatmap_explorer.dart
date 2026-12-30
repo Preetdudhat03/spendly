@@ -604,9 +604,9 @@ class _SpendingHeatmapExplorerState extends State<SpendingHeatmapExplorer> {
   // YEAR VIEW
   // ==========================================
   Widget _buildYearView(BuildContext context) {
-    final currencyFmt = NumberFormat.currency(
-      locale: 'en_IN',
-      symbol: '₹',
+    final symbol = CurrencyFormatter.activeSymbol;
+    final currencyFmt = CurrencyFormatter.numberFormat(
+      symbol: symbol,
       decimalDigits: 2,
     );
     final colorScheme = Theme.of(context).colorScheme;
@@ -870,7 +870,7 @@ class _SpendingHeatmapExplorerState extends State<SpendingHeatmapExplorer> {
                           ],
                         ),
                         Text(
-                          mTotal > 0 ? currencyFmt.format(mTotal) : '₹0',
+                          mTotal > 0 ? currencyFmt.format(mTotal) : '${symbol}0',
                           style: TextStyle(
                             fontSize: 10,
                             fontWeight: FontWeight.w600,
@@ -935,11 +935,7 @@ class _SpendingHeatmapExplorerState extends State<SpendingHeatmapExplorer> {
   // ==========================================
   Widget _buildMonthView(BuildContext context) {
     final month = _selectedMonth ?? 1;
-    final currencyFmt = NumberFormat.currency(
-      locale: 'en_IN',
-      symbol: '₹',
-      decimalDigits: 2,
-    );
+    final currencyFmt = CurrencyFormatter.numberFormat(decimalDigits: 2);
     final colorScheme = Theme.of(context).colorScheme;
     final monthNames = [
       'January',
