@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import 'package:spendly/core/services/hive_service.dart';
@@ -13,12 +12,21 @@ final expenseRepositoryProvider = Provider<ExpenseRepository>((ref) {
 class ExpenseRepository {
   final _uuid = const Uuid();
 
-  // Watch expenses for a family, returns a Stream or we can just provide data
-  // Since Hive has watch(), we can use it to rebuild UI immediately.
-  List<Expense> getExpenses(String familyId) {
+  /// Returns expenses visible to the active user & family.
+  /// - Personal expenses (`scope == 'personal'`) are strictly isolated to [userId].
+  /// - Family expenses (`scope == 'family'`) belong to [familyId] when non-empty.
+  List<Expense> getExpenses(String familyId, {String? userId}) {
     return HiveService.expenses.values
-        .where((e) => e.familyId == familyId)
         .map((e) => e.toDomain())
+        .where((e) {
+          if (e.isPersonal) {
+            return userId == null || userId.isEmpty || e.createdBy == userId;
+          }
+          if (familyId.isEmpty) {
+            return false;
+          }
+          return e.familyId == familyId;
+        })
         .toList()
       ..sort((a, b) => b.expenseDate.compareTo(a.expenseDate));
   }
@@ -32,14 +40,28 @@ class ExpenseRepository {
     required String paymentMethod,
     required DateTime expenseDate,
     required String createdByName,
+    String? scope,
+    String direction = TransactionDirection.expense,
+    String? merchant,
+    String? paymentAccountId,
+    String? paymentAccountLabel,
+    String? referenceId,
+    String entrySource = EntrySource.manual,
+    double? confidenceScore,
   }) async {
-    // 1. Create with a temporary local ID
+    final effectiveScope = scope ??
+        (familyId.isEmpty ? ExpenseScope.personal : ExpenseScope.family);
+    final effectiveFamilyId =
+        effectiveScope == ExpenseScope.personal ? '' : familyId;
+
+    // 1. Create with a temporary local ID and an immutable idempotency UUID
     final tempId = 'local_${_uuid.v4()}';
+    final clientMutationId = _uuid.v4();
     final now = DateTime.now();
 
     final expense = Expense(
       id: tempId,
-      familyId: familyId,
+      familyId: effectiveFamilyId,
       createdBy: createdBy,
       amount: amount,
       category: category,
@@ -48,6 +70,15 @@ class ExpenseRepository {
       expenseDate: expenseDate,
       createdAt: now,
       createdByName: createdByName,
+      scope: effectiveScope,
+      direction: direction,
+      merchant: merchant,
+      paymentAccountId: paymentAccountId,
+      paymentAccountLabel: paymentAccountLabel,
+      referenceId: referenceId,
+      entrySource: entrySource,
+      confidenceScore: confidenceScore,
+      clientMutationId: clientMutationId,
     );
 
     // 2. Save immediately to Hive
@@ -60,7 +91,7 @@ class ExpenseRepository {
       type: 'ADD_EXPENSE',
       payload: expense.toJson(),
       userId: createdBy,
-      familyId: familyId,
+      familyId: effectiveFamilyId.isEmpty ? null : effectiveFamilyId,
       timestamp: now,
       deviceId: HiveService.deviceId,
     );
@@ -80,7 +111,7 @@ class ExpenseRepository {
       type: 'UPDATE_EXPENSE',
       payload: updatedExpense.toJson(),
       userId: updatedExpense.createdBy,
-      familyId: updatedExpense.familyId,
+      familyId: updatedExpense.familyId.isEmpty ? null : updatedExpense.familyId,
       timestamp: DateTime.now(),
       deviceId: HiveService.deviceId,
     );
@@ -99,7 +130,7 @@ class ExpenseRepository {
       type: 'DELETE_EXPENSE',
       payload: {'id': expenseId},
       userId: userId,
-      familyId: familyId,
+      familyId: familyId.isEmpty ? null : familyId,
       timestamp: DateTime.now(),
       deviceId: HiveService.deviceId,
     );

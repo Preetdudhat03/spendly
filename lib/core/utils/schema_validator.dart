@@ -72,6 +72,33 @@ class SchemaValidator {
     'net banking'
   };
 
+  static const Set<String> validScopes = {'personal', 'family'};
+  static const Set<String> validDirections = {
+    'expense',
+    'income',
+    'refund',
+    'transfer',
+  };
+  static const Set<String> validEntrySources = {
+    'manual',
+    'nl',
+    'screenshot',
+    'receipt',
+    'pdf',
+    'csv',
+    'xlsx',
+  };
+  static const Set<String> validAccountTypes = {
+    'bank',
+    'upi',
+    'credit_card',
+    'cash',
+    'wallet',
+  };
+
+  static final RegExp _last4RegExp = RegExp(r'^\d{4}$');
+  static final RegExp _sensitivePanLikeRegExp = RegExp(r'\b\d{12,19}\b');
+
   /// Validate Email structure
   static String validateEmail(String? email) {
     if (email == null || email.trim().isEmpty) {
