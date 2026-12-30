@@ -6,6 +6,7 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:csv/csv.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:spendly/core/utils/currency_formatter.dart';
 import 'package:spendly/core/widgets/spendly_toast.dart';
 import 'package:spendly/features/analytics/providers/analytics_providers.dart';
 
@@ -58,9 +59,11 @@ class ReportsExportCard extends StatelessWidget {
   Future<void> _exportPDF(BuildContext context) async {
     try {
       final pdf = pw.Document();
-      final currencyFmt = NumberFormat.currency(
-        locale: 'en_IN',
-        symbol: 'Rs. ',
+      final symbol = CurrencyFormatter.activeSymbol == '₹'
+          ? 'Rs. '
+          : '${CurrencyFormatter.activeSymbol} ';
+      final currencyFmt = CurrencyFormatter.numberFormat(
+        symbol: symbol,
         decimalDigits: 2,
       );
 
@@ -220,11 +223,7 @@ class ReportsExportCard extends StatelessWidget {
   }
 
   Future<void> _shareSummary(BuildContext context) async {
-    final currencyFmt = NumberFormat.currency(
-      locale: 'en_IN',
-      symbol: '₹',
-      decimalDigits: 2,
-    );
+    final currencyFmt = CurrencyFormatter.numberFormat(decimalDigits: 2);
     final summaryText =
         'Spendly Financial Intelligence Summary:\n'
         '• Total Spent: ${currencyFmt.format(state.totalSpent)}\n'
