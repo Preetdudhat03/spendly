@@ -133,7 +133,7 @@ void showExpenseDetail(BuildContext context, WidgetRef ref, Expense expense) {
     ),
     builder: (context) {
       final dateStr = DateFormat('EEEE, MMMM dd, yyyy').format(expense.expenseDate);
-      final amtStr = NumberFormat.currency(locale: 'en_IN', decimalDigits: 2, symbol: '₹').format(expense.amount);
+      final amtStr = CurrencyFormatter.numberFormat(decimalDigits: 2).format(expense.amount);
 
       return SafeArea(
         child: Padding(
@@ -453,8 +453,8 @@ class _EditExpenseFormState extends State<_EditExpenseForm> {
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
                     style: const TextStyle(fontSize: 32, fontWeight: FontWeight.bold),
                     textAlign: TextAlign.center,
-                    decoration: const InputDecoration(
-                      prefixText: '₹ ',
+                    decoration: InputDecoration(
+                      prefixText: '${CurrencyFormatter.activeSymbol} ',
                       labelText: 'Amount spent',
                       alignLabelWithHint: true,
                     ),

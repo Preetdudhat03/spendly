@@ -5,6 +5,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:share_plus/share_plus.dart';
+import 'package:spendly/core/utils/currency_formatter.dart';
 import 'package:spendly/models/expense.dart';
 
 class ReportService {
@@ -50,7 +51,13 @@ class ReportService {
         .where((e) => e.expenseDate.year == now.year && e.expenseDate.month == now.month)
         .fold<double>(0, (sum, e) => sum + e.amount);
 
-    final currencyFormat = NumberFormat.currency(locale: 'en_IN', symbol: 'Rs ', decimalDigits: 2);
+    final symbol = CurrencyFormatter.activeSymbol == '₹'
+        ? 'Rs '
+        : '${CurrencyFormatter.activeSymbol} ';
+    final currencyFormat = CurrencyFormatter.numberFormat(
+      symbol: symbol,
+      decimalDigits: 2,
+    );
 
     // Group categories
     final Map<String, double> catTotals = {};

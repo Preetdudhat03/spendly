@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:spendly/core/providers/settings_provider.dart';
 import 'package:spendly/core/providers/state_providers.dart';
 import 'package:spendly/core/utils/currency_formatter.dart';
 import 'package:spendly/core/widgets/shimmer_loading.dart';
@@ -26,6 +27,7 @@ class HomeScreen extends ConsumerWidget {
     final expenseState = ref.watch(expenseProvider);
     final budgetState = ref.watch(budgetProvider);
     final connection = ref.watch(connectionProvider);
+    final settings = ref.watch(settingsProvider);
 
     // Centralized, scope-isolated financial aggregation
     final summary = HomeFinancialSummary.compute(
@@ -34,10 +36,16 @@ class HomeScreen extends ConsumerWidget {
       familyBudget: budgetState.currentBudget,
     );
 
-    final currencyFormat = NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 2);
+    final currencyFormat = CurrencyFormatter.numberFormat(
+      symbol: settings.currencySymbol,
+      decimalDigits: 2,
+    );
 
     final displayName = authState.displayName ?? 'Family Member';
-    final familyName = familyState.family?.name ?? 'Spendly';
+    final hasFamily = familyState.family != null;
+    final familyName = hasFamily ? familyState.family!.name : 'Personal Workspace';
+    final visibleRecentExpenses =
+        hasFamily ? summary.family.allExpenses : expenseState.expenses;
 
     final topInset = MediaQuery.of(context).padding.top;
     final contentTopPadding = topInset + 58.0; // Space for pinned floating capsule
@@ -70,28 +78,36 @@ class HomeScreen extends ConsumerWidget {
                         );
 
                         final metricsWidget = SpendingMetricCards(
-                          todayAmount: CurrencyFormatter.format(summary.personal.todayTotal),
-                          dailyAvgAmount: CurrencyFormatter.format(summary.personal.dailyAverage),
+                          todayAmount: CurrencyFormatter.format(
+                            summary.personal.todayTotal,
+                            symbol: settings.currencySymbol,
+                          ),
+                          dailyAvgAmount: CurrencyFormatter.format(
+                            summary.personal.dailyAverage,
+                            symbol: settings.currencySymbol,
+                          ),
                           dailyAvgSubtitle:
                               'Avg/day in ${DateFormat('MMM').format(DateTime.now())}',
                         );
 
-                        final budgetWidget = BudgetOverviewCard(
-                          familySpent: summary.familyBudget.familySpent,
-                          budgetLimit: summary.familyBudget.budgetLimit,
-                          budgetPercent: summary.familyBudget.utilizationRatio,
-                          budgetColor: summary.familyBudget.statusColor,
-                          currencyFormat: currencyFormat,
-                          hasBudget: summary.familyBudget.hasBudget,
-                        );
+                        final budgetWidget = hasFamily
+                            ? BudgetOverviewCard(
+                                familySpent: summary.familyBudget.familySpent,
+                                budgetLimit: summary.familyBudget.budgetLimit,
+                                budgetPercent: summary.familyBudget.utilizationRatio,
+                                budgetColor: summary.familyBudget.statusColor,
+                                currencyFormat: currencyFormat,
+                                hasBudget: summary.familyBudget.hasBudget,
+                              )
+                            : const SizedBox.shrink();
 
                         final calendarWidget = HomeSpendingCalendarCard(
-                          expenses: summary.family.allExpenses,
+                          expenses: visibleRecentExpenses,
                           currencyFormat: currencyFormat,
                         );
 
                         final recentExpensesWidget = RecentTransactionsSection(
-                          expenses: summary.family.allExpenses,
+                          expenses: visibleRecentExpenses,
                           currencyFormat: currencyFormat,
                         );
 
