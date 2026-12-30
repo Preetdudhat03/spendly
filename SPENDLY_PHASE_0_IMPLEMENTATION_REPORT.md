@@ -201,9 +201,9 @@ Key additive operations included:
 
 ## 10. RLS and Security Changes
 
-- **`public.expenses` RLS:** Personal expenses (`scope = 'personal'` and `family_id IS NULL`) are readable/writable/deletable strictly by `auth.uid() = user_id`. Family expenses (`scope = 'family'` and `family_id IS NOT NULL`) enforce active family membership and author/admin constraints.
-- **`public.payment_accounts` RLS:** Personal accounts are restricted strictly to `auth.uid() = user_id`; family accounts validate family membership on read/insert/update/delete.
-- **Tightened `families`, `profiles`, `budgets` Policies:** Strengthens existing policies so non-members cannot enumerate arbitrary families (relying on `lookup_family_by_code` RPC during join) and prevents unintended cross-family visibility.
+- **`public.expenses` RLS:** Updated policies to enforce strict personal (`scope = 'personal'`, `family_id IS NULL`) vs. family (`scope = 'family'`, `family_id IS NOT NULL`) isolation.
+- **`public.payment_accounts` RLS:** Enforces owner-scoped isolation for personal payment accounts and family-scoped access for family payment accounts.
+- **Tightened `families`, `profiles`, `budgets` Policies:** Tightened `families`, `profiles`, and `budgets` RLS alongside the `lookup_family_by_code` RPC so invite-code lookup does not rely on permissive broad `families` reads.
 - **Client-Side Key & Input Security:** Hive AES keys moved into `FlutterSecureStorage`; `SchemaValidator` rejects 12–19 digit card/account numbers from ever entering local or remote payment account labels.
 
 ---
@@ -211,7 +211,7 @@ Key additive operations included:
 ## 11. Personal-Only Onboarding Behavior
 
 - Added `"Continue Personally"` card to `FamilySetupScreen` (`/family-setup`), invoking `FamilyNotifier.continuePersonally()`.
-- `HiveService.setPersonalModeEnabled(true)` persists personal-only preference scoped to the active user in Hive (`personal_mode_<uid>`), paired with `FamilyState.isPersonalMode`.
+- `HiveService.setPersonalModeEnabled(true)` persists personal-only preference scoped to the active user in `HiveService`, paired with `FamilyState.isPersonalMode`.
 - `router_service.dart` checks `(familyState.family == null && !familyState.isPersonalMode)` before redirecting authenticated users to `/family-setup`. Once enabled, personal-only users navigate directly to `/home`.
 - **Existing Family Users:** Users with an active `familyId` are never forced back through `/family-setup` and are never auto-migrated into personal mode.
 - **Promotion Path:** Personal-only users retain a `"Create or Join Family"` entry in `ProfileScreen` if they later decide to adopt family features, while keeping their `scope == 'personal'` records isolated from family records.
