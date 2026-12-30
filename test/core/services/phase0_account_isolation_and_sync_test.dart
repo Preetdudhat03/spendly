@@ -10,6 +10,7 @@ import 'package:spendly/core/repositories/expense_repository.dart';
 import 'package:spendly/core/repositories/family_repository.dart';
 import 'package:spendly/core/services/db_provider.dart';
 import 'package:spendly/core/services/hive_service.dart';
+import 'package:spendly/core/services/mock_db_service.dart';
 import 'package:spendly/core/utils/connectivity_helper.dart';
 import 'package:spendly/features/analytics/models/analytics_models.dart';
 import 'package:spendly/features/analytics/providers/analytics_providers.dart';
@@ -50,7 +51,19 @@ void main() {
       final prefs = await SharedPreferences.getInstance();
 
       final container = ProviderContainer(
-        overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          authProvider.overrideWith(
+            (ref) => AuthNotifier(MockDbService(prefs), ref)
+              ..state = AuthState(
+                status: AuthStatus.authenticated,
+                isLoading: false,
+                isInitializing: false,
+                userId: 'user-a',
+                displayName: 'Alice',
+              ),
+          ),
+        ],
       );
       addTearDown(container.dispose);
 
@@ -94,7 +107,14 @@ void main() {
       expect(container.read(paymentAccountsProvider).accounts.length, 1);
       expect(container.read(paymentAccountsProvider).accounts.first.name, 'Alice HDFC');
 
-      // Switch to User B
+      // Switch auth state & boxes to User B
+      container.read(authProvider.notifier).state = AuthState(
+        status: AuthStatus.authenticated,
+        isLoading: false,
+        isInitializing: false,
+        userId: 'user-b',
+        displayName: 'Bob',
+      );
       await HiveService.openUserBoxes('user-b');
       await Future<void>.delayed(const Duration(milliseconds: 220));
 

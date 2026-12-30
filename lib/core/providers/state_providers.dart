@@ -219,7 +219,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
   Future<void> _checkCurrentSession() async {
     // Postpone to next microtask to avoid Riverpod modify-while-building errors
     await Future.microtask(() {});
-    if (state.status != AuthStatus.initializing) return;
+    if (!mounted || state.status != AuthStatus.initializing) return;
 
     state = state.copyWith(
       status: AuthStatus.initializing,
@@ -231,12 +231,15 @@ class AuthNotifier extends StateNotifier<AuthState> {
       // Check native user (Account Integrity Guard) with a safety timeout so
       // startup never hangs on a grey/splash screen.
       final user = _ref.read(currentUserProvider);
+      if (!mounted) return;
       if (user != null) {
         if (HiveService.currentUserId != user.id) {
           await HiveService.openUserBoxes(user.id).timeout(AuthConstants.networkTimeout);
         }
+        if (!mounted) return;
         await HiveService.settings.put('active_user_id', user.id);
         await _updateStateFromProviders().timeout(AuthConstants.networkTimeout);
+        if (!mounted) return;
         _ref.read(familyProvider.notifier).loadFamily();
         return;
       }
@@ -244,6 +247,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       if (HiveService.currentUserId != HiveService.guestNamespace) {
         await HiveService.openUserBoxes(HiveService.guestNamespace);
       }
+      if (!mounted) return;
       if (state.status == AuthStatus.initializing) {
         state = AuthState(
           status: AuthStatus.unauthenticated,
@@ -253,6 +257,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       }
     } catch (e) {
       debugPrint('AuthNotifier._checkCurrentSession fallback error: $e');
+      if (!mounted) return;
       if (state.status == AuthStatus.initializing) {
         state = AuthState(
           status: AuthStatus.unauthenticated,
@@ -265,11 +270,13 @@ class AuthNotifier extends StateNotifier<AuthState> {
   }
 
   Future<void> _updateStateFromProviders() async {
+    if (!mounted) return;
     final user = _ref.read(currentUserProvider);
     if (user == null) {
       if (HiveService.currentUserId != HiveService.guestNamespace) {
         await HiveService.openUserBoxes(HiveService.guestNamespace);
       }
+      if (!mounted) return;
       // Preserve verificationPending state if user is currently on OTP / Verify Email screen
       if (state.status == AuthStatus.verificationPending) {
         state = state.copyWith(

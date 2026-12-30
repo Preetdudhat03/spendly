@@ -316,9 +316,10 @@ class _PaymentAccountsScreenState extends ConsumerState<PaymentAccountsScreen> {
                               ),
                             );
                           }
-                          if (!mounted) return;
+                          if (!ctx.mounted) return;
                           if (ok) {
                             Navigator.of(ctx).pop();
+                            if (!mounted) return;
                             SpendlyToast.showSuccess(
                               context,
                               existing == null
@@ -326,6 +327,7 @@ class _PaymentAccountsScreenState extends ConsumerState<PaymentAccountsScreen> {
                                   : 'Payment account updated',
                             );
                           } else {
+                            if (!mounted) return;
                             SpendlyToast.showError(
                               context,
                               ref.read(paymentAccountsProvider).error ??
