@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
+import 'package:spendly/core/utils/currency_formatter.dart';
 import 'package:spendly/features/analytics/providers/analytics_providers.dart';
 import 'package:spendly/features/analytics/models/analytics_models.dart';
 import 'drill_down_sheet.dart';
@@ -31,11 +31,7 @@ class FamilyMemberLeaderboard extends StatelessWidget {
       return const SizedBox.shrink();
     }
 
-    final currencyFmt = NumberFormat.currency(
-      locale: 'en_IN',
-      symbol: '₹',
-      decimalDigits: 2,
-    );
+    final currencyFmt = CurrencyFormatter.numberFormat(decimalDigits: 2);
 
     // Sum of all member spending to compute percentages
     final membersTotal = state.diagnostic!.memberInsights.fold<double>(

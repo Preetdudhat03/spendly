@@ -1,7 +1,7 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
-import 'package:intl/intl.dart';
+import 'package:spendly/core/utils/currency_formatter.dart';
 import 'package:spendly/features/analytics/providers/analytics_providers.dart';
 
 class MemberComparisonChart extends StatelessWidget {
@@ -30,9 +30,9 @@ class MemberComparisonChart extends StatelessWidget {
       return const SizedBox.shrink();
     }
 
-    final currencyFmt = NumberFormat.currency(
-      locale: 'en_IN',
-      symbol: '₹',
+    final symbol = CurrencyFormatter.activeSymbol;
+    final currencyFmt = CurrencyFormatter.numberFormat(
+      symbol: symbol,
       decimalDigits: 2,
     );
 
@@ -147,9 +147,9 @@ class MemberComparisonChart extends StatelessWidget {
                           String formatted = '';
                           if (value >= 1000) {
                             formatted =
-                                '₹${(value / 1000).toStringAsFixed(0)}k';
+                                '$symbol${(value / 1000).toStringAsFixed(0)}k';
                           } else {
-                            formatted = '₹${value.toStringAsFixed(0)}';
+                            formatted = '$symbol${value.toStringAsFixed(0)}';
                           }
                           return SideTitleWidget(
                             axisSide: meta.axisSide,
