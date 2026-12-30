@@ -384,7 +384,7 @@ class _EditExpenseFormState extends State<_EditExpenseForm> {
       context: context,
       initialDate: _selectedDate,
       firstDate: DateTime(2020),
-      lastDate: DateTime(2030),
+      lastDate: DateTime.now(),
       title: 'Edit Expense Date',
     );
     if (picked != null && picked != _selectedDate) {

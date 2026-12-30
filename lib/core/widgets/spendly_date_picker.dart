@@ -10,13 +10,14 @@ Future<DateTime?> showSpendlyDatePicker({
   DateTime? lastDate,
   String title = 'Select Expense Date',
 }) async {
+  final now = DateTime.now();
   return showDialog<DateTime>(
     context: context,
     barrierDismissible: true,
     builder: (context) => SpendlyDatePickerDialog(
-      initialDate: initialDate ?? DateTime.now(),
+      initialDate: initialDate ?? now,
       firstDate: firstDate ?? DateTime(2020),
-      lastDate: lastDate ?? DateTime(2030),
+      lastDate: lastDate ?? now,
       title: title,
     ),
   );
@@ -46,18 +47,52 @@ class _SpendlyDatePickerDialogState extends State<SpendlyDatePickerDialog> {
   late DateTime _currentMonth;
   bool _isMonthYearPickerOpen = false;
 
+  DateTime get _firstDay => DateTime(
+        widget.firstDate.year,
+        widget.firstDate.month,
+        widget.firstDate.day,
+      );
+
+  DateTime get _lastDay => DateTime(
+        widget.lastDate.year,
+        widget.lastDate.month,
+        widget.lastDate.day,
+      );
+
+  bool _isDateSelectable(DateTime date) {
+    final day = DateTime(date.year, date.month, date.day);
+    return !day.isBefore(_firstDay) && !day.isAfter(_lastDay);
+  }
+
+  bool get _canGoPreviousMonth {
+    final firstMonth = DateTime(widget.firstDate.year, widget.firstDate.month, 1);
+    return _currentMonth.isAfter(firstMonth);
+  }
+
+  bool get _canGoNextMonth {
+    final lastMonth = DateTime(widget.lastDate.year, widget.lastDate.month, 1);
+    return _currentMonth.isBefore(lastMonth);
+  }
+
   @override
   void initState() {
     super.initState();
-    _selectedDate = DateTime(
+    var initial = DateTime(
       widget.initialDate.year,
       widget.initialDate.month,
       widget.initialDate.day,
     );
+    if (initial.isBefore(_firstDay)) {
+      initial = _firstDay;
+    } else if (initial.isAfter(_lastDay)) {
+      initial = _lastDay;
+    }
+    _selectedDate = initial;
     _currentMonth = DateTime(_selectedDate.year, _selectedDate.month, 1);
   }
 
   void _onDateSelected(DateTime date) {
+    if (!_isDateSelectable(date)) return;
     HapticFeedback.selectionClick();
     setState(() {
       _selectedDate = DateTime(date.year, date.month, date.day);
@@ -69,6 +104,7 @@ class _SpendlyDatePickerDialogState extends State<SpendlyDatePickerDialog> {
   }
 
   void _previousMonth() {
+    if (!_canGoPreviousMonth) return;
     HapticFeedback.lightImpact();
     setState(() {
       _currentMonth = DateTime(
@@ -80,6 +116,7 @@ class _SpendlyDatePickerDialogState extends State<SpendlyDatePickerDialog> {
   }
 
   void _nextMonth() {
+    if (!_canGoNextMonth) return;
     HapticFeedback.lightImpact();
     setState(() {
       _currentMonth = DateTime(
@@ -377,7 +414,7 @@ class _SpendlyDatePickerDialogState extends State<SpendlyDatePickerDialog> {
                       IconButton(
                         icon: const Icon(Icons.chevron_left_rounded),
                         visualDensity: VisualDensity.compact,
-                        onPressed: _previousMonth,
+                        onPressed: _canGoPreviousMonth ? _previousMonth : null,
                         tooltip: 'Previous Month',
                         style: IconButton.styleFrom(
                           foregroundColor: colorScheme.onSurface,
@@ -393,7 +430,7 @@ class _SpendlyDatePickerDialogState extends State<SpendlyDatePickerDialog> {
                       IconButton(
                         icon: const Icon(Icons.chevron_right_rounded),
                         visualDensity: VisualDensity.compact,
-                        onPressed: _nextMonth,
+                        onPressed: _canGoNextMonth ? _nextMonth : null,
                         tooltip: 'Next Month',
                         style: IconButton.styleFrom(
                           foregroundColor: colorScheme.onSurface,
@@ -626,10 +663,10 @@ class _SpendlyDatePickerDialogState extends State<SpendlyDatePickerDialog> {
                 cellDate.month == today.month &&
                 cellDate.day == today.day;
 
-            final isFuture = cellDate.isAfter(today);
+            final isDisabled = !_isDateSelectable(cellDate);
 
             return InkWell(
-              onTap: () => _onDateSelected(cellDate),
+              onTap: isDisabled ? null : () => _onDateSelected(cellDate),
               borderRadius: BorderRadius.circular(14),
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 160),
@@ -676,11 +713,11 @@ class _SpendlyDatePickerDialogState extends State<SpendlyDatePickerDialog> {
                           : FontWeight.w600,
                       color: isSelected
                           ? Colors.white
-                          : isToday
-                              ? colorScheme.primary
-                              : isFuture
-                                  ? colorScheme.onSurfaceVariant
-                                      .withValues(alpha: 0.6)
+                          : isDisabled
+                              ? colorScheme.onSurfaceVariant
+                                  .withValues(alpha: 0.35)
+                              : isToday
+                                  ? colorScheme.primary
                                   : colorScheme.onSurface,
                     ),
                   ),
@@ -736,7 +773,15 @@ class _SpendlyDatePickerDialogState extends State<SpendlyDatePickerDialog> {
                 onTap: () {
                   HapticFeedback.selectionClick();
                   setState(() {
-                    _currentMonth = DateTime(y, _currentMonth.month, 1);
+                    var targetMonth = _currentMonth.month;
+                    if (y == widget.lastDate.year &&
+                        targetMonth > widget.lastDate.month) {
+                      targetMonth = widget.lastDate.month;
+                    } else if (y == widget.firstDate.year &&
+                        targetMonth < widget.firstDate.month) {
+                      targetMonth = widget.firstDate.month;
+                    }
+                    _currentMonth = DateTime(y, targetMonth, 1);
                   });
                 },
                 borderRadius: BorderRadius.circular(10),
@@ -783,19 +828,24 @@ class _SpendlyDatePickerDialogState extends State<SpendlyDatePickerDialog> {
           itemBuilder: (context, index) {
             final monthNum = index + 1;
             final isCurrentMonth = monthNum == _currentMonth.month;
+            final candidateMonth = DateTime(_currentMonth.year, monthNum, 1);
+            final firstAllowedMonth =
+                DateTime(widget.firstDate.year, widget.firstDate.month, 1);
+            final lastAllowedMonth =
+                DateTime(widget.lastDate.year, widget.lastDate.month, 1);
+            final isMonthDisabled = candidateMonth.isBefore(firstAllowedMonth) ||
+                candidateMonth.isAfter(lastAllowedMonth);
 
             return InkWell(
-              onTap: () {
-                HapticFeedback.selectionClick();
-                setState(() {
-                  _currentMonth = DateTime(
-                    _currentMonth.year,
-                    monthNum,
-                    1,
-                  );
-                  _isMonthYearPickerOpen = false;
-                });
-              },
+              onTap: isMonthDisabled
+                  ? null
+                  : () {
+                      HapticFeedback.selectionClick();
+                      setState(() {
+                        _currentMonth = candidateMonth;
+                        _isMonthYearPickerOpen = false;
+                      });
+                    },
               borderRadius: BorderRadius.circular(12),
               child: Container(
                 alignment: Alignment.center,
@@ -823,7 +873,10 @@ class _SpendlyDatePickerDialogState extends State<SpendlyDatePickerDialog> {
                         isCurrentMonth ? FontWeight.w800 : FontWeight.w600,
                     color: isCurrentMonth
                         ? Colors.white
-                        : colorScheme.onSurface,
+                        : isMonthDisabled
+                            ? colorScheme.onSurfaceVariant
+                                .withValues(alpha: 0.35)
+                            : colorScheme.onSurface,
                   ),
                 ),
               ),

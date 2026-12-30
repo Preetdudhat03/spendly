@@ -79,7 +79,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
       context: context,
       initialDate: _selectedDate,
       firstDate: DateTime(2020),
-      lastDate: DateTime(2030),
+      lastDate: DateTime.now(),
       title: 'Select Expense Date',
     );
     if (picked != null && picked != _selectedDate) {

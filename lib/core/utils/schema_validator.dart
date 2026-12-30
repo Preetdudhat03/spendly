@@ -262,11 +262,13 @@ class SchemaValidator {
       throw const SchemaValidationException('Expense date is required.');
     }
     final now = DateTime.now();
-    // Allow 1 hour future tolerance for timezone buffers
-    if (date.isAfter(now.add(const Duration(hours: 1)))) {
+    final today = DateTime(now.year, now.month, now.day);
+    final localDate = date.toLocal();
+    final selectedDay = DateTime(localDate.year, localDate.month, localDate.day);
+    if (selectedDay.isAfter(today)) {
       throw const SchemaValidationException('Expense date cannot be in the future.');
     }
-    if (date.year < 2020) {
+    if (localDate.year < 2020) {
       throw const SchemaValidationException('Expense date must be after January 1, 2020.');
     }
     return date;
