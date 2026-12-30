@@ -10,6 +10,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:spendly/core/constants/auth_constants.dart';
 import 'package:spendly/core/constants/config.dart';
 import 'package:spendly/core/providers/auth_providers.dart';
+import 'package:spendly/core/providers/payment_account_provider.dart';
 import 'package:spendly/core/repositories/expense_repository.dart';
 import 'package:spendly/core/repositories/budget_repository.dart';
 import 'package:spendly/core/repositories/family_repository.dart';
@@ -948,6 +949,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
     _ref.read(familyProvider.notifier).reset();
     _ref.read(expenseProvider.notifier).reset();
     _ref.read(budgetProvider.notifier).reset();
+    _ref.read(paymentAccountsProvider.notifier).reset();
     debugPrint('[NOTIFICATION] AuthNotifier.signOut completed');
   }
 
@@ -1232,6 +1234,7 @@ final authProvider = StateNotifierProvider<AuthNotifier, AuthState>((ref) {
 class FamilyState {
   final bool isLoading;
   final bool hasLoaded;
+  final bool isPersonalMode;
   final Family? family;
   final List<FamilyMember> members;
   final String? error;
@@ -1239,6 +1242,7 @@ class FamilyState {
   FamilyState({
     required this.isLoading,
     this.hasLoaded = false,
+    this.isPersonalMode = false,
     this.family,
     required this.members,
     this.error,
@@ -1247,12 +1251,14 @@ class FamilyState {
   factory FamilyState.initial() => FamilyState(
         isLoading: false,
         hasLoaded: false,
+        isPersonalMode: false,
         members: [],
       );
 
   FamilyState copyWith({
     bool? isLoading,
     bool? hasLoaded,
+    bool? isPersonalMode,
     Family? family,
     List<FamilyMember>? members,
     String? error,
@@ -1260,6 +1266,7 @@ class FamilyState {
     return FamilyState(
       isLoading: isLoading ?? this.isLoading,
       hasLoaded: hasLoaded ?? this.hasLoaded,
+      isPersonalMode: isPersonalMode ?? this.isPersonalMode,
       family: family ?? this.family,
       members: members ?? this.members,
       error: error,
@@ -1272,24 +1279,39 @@ class FamilyState {
     return other is FamilyState &&
         other.isLoading == isLoading &&
         other.hasLoaded == hasLoaded &&
+        other.isPersonalMode == isPersonalMode &&
         other.family == family &&
         listEquals(other.members, members) &&
         other.error == error;
   }
 
   @override
-  int get hashCode => Object.hash(isLoading, hasLoaded, family, Object.hashAll(members), error);
+  int get hashCode =>
+      Object.hash(isLoading, hasLoaded, isPersonalMode, family, Object.hashAll(members), error);
 }
 
 class FamilyNotifier extends StateNotifier<FamilyState> {
   final FamilyRepository _familyRepo;
   final Ref _ref;
   Timer? _debounceTimer;
+  StreamSubscription? _familiesWatchSub;
+  StreamSubscription? _membersWatchSub;
+  StreamSubscription<String>? _boxSwitchSub;
 
   FamilyNotifier(this._familyRepo, this._ref) : super(FamilyState.initial()) {
+    _bindHiveWatchers();
+    _boxSwitchSub = HiveService.userBoxesChanged.listen((_) {
+      _bindHiveWatchers();
+      loadFamily();
+    });
+  }
+
+  void _bindHiveWatchers() {
+    _familiesWatchSub?.cancel();
+    _membersWatchSub?.cancel();
     try {
-      HiveService.families.watch().listen((_) => _onHiveChanged());
-      HiveService.familyMembers.watch().listen((_) => _onHiveChanged());
+      _familiesWatchSub = HiveService.families.watch().listen((_) => _onHiveChanged());
+      _membersWatchSub = HiveService.familyMembers.watch().listen((_) => _onHiveChanged());
     } catch (_) {
       // Ignore in unit tests or before user boxes are initialized
     }
@@ -1303,11 +1325,30 @@ class FamilyNotifier extends StateNotifier<FamilyState> {
   @override
   void dispose() {
     _debounceTimer?.cancel();
+    _familiesWatchSub?.cancel();
+    _membersWatchSub?.cancel();
+    _boxSwitchSub?.cancel();
     super.dispose();
   }
 
   void reset() {
     state = FamilyState.initial();
+  }
+
+  Future<void> continuePersonally() async {
+    final activeUserId = _ref.read(authProvider).userId ??
+        (HiveService.settings.get('active_user_id') as String? ?? '');
+    if (activeUserId.isNotEmpty) {
+      await HiveService.setPersonalModeEnabled(activeUserId, true);
+    }
+    state = FamilyState(
+      isLoading: false,
+      hasLoaded: true,
+      isPersonalMode: true,
+      family: null,
+      members: const [],
+    );
+    _ref.read(expenseProvider.notifier).loadExpenses();
   }
 
   Future<void> loadFamily() async {
@@ -1337,10 +1378,12 @@ class FamilyNotifier extends StateNotifier<FamilyState> {
     }
 
     final members = family != null ? _familyRepo.getFamilyMembers(family.id) : <FamilyMember>[];
-    
+    final personalMode = family == null && HiveService.isPersonalModeEnabled(activeUserId);
+
     final newState = FamilyState(
       isLoading: false,
       hasLoaded: true,
+      isPersonalMode: personalMode,
       family: family,
       members: members,
     );
@@ -1348,7 +1391,7 @@ class FamilyNotifier extends StateNotifier<FamilyState> {
     if (state != newState) {
       final wasFamilyNull = state.family == null;
       state = newState;
-      if (family != null && wasFamilyNull) {
+      if ((family != null && wasFamilyNull) || personalMode) {
         _ref.read(expenseProvider.notifier).loadExpenses();
         _ref.read(budgetProvider.notifier).loadBudget();
       }
@@ -1440,10 +1483,27 @@ class FamilyNotifier extends StateNotifier<FamilyState> {
 
     state = state.copyWith(isLoading: true, error: null);
     try {
-      // await _familyRepo.deleteFamily(familyId); // Implement if needed
-      reset();
-      _ref.read(expenseProvider.notifier).reset();
+      final activeUserId = _ref.read(authProvider).userId ??
+          (HiveService.settings.get('active_user_id') as String? ?? '');
+      final dbService = _ref.read(dbServiceProvider);
+
+      await _familyRepo.deleteFamily(
+        familyId: familyId,
+        actingUserId: activeUserId,
+        remoteDelete: (id) => dbService.deleteFamily(id),
+      );
+
+      final personalMode = HiveService.isPersonalModeEnabled(activeUserId);
+      state = FamilyState(
+        isLoading: false,
+        hasLoaded: true,
+        isPersonalMode: personalMode,
+        family: null,
+        members: const [],
+      );
       _ref.read(budgetProvider.notifier).reset();
+      await _ref.read(expenseProvider.notifier).loadExpenses();
+      await _ref.read(paymentAccountsProvider.notifier).loadAccounts();
       return true;
     } catch (e) {
       state = state.copyWith(
@@ -1816,17 +1876,32 @@ class BudgetNotifier extends StateNotifier<BudgetState> {
   final BudgetRepository _budgetRepo;
   final FamilyRepository _familyRepo;
   Timer? _debounceTimer;
+  StreamSubscription? _budgetsWatchSub;
+  StreamSubscription<String>? _boxSwitchSub;
 
   BudgetNotifier(this._budgetRepo, this._familyRepo) : super(BudgetState.initial()) {
-    HiveService.budgets.watch().listen((_) {
-      _debounceTimer?.cancel();
-      _debounceTimer = Timer(const Duration(milliseconds: 150), () => loadBudget());
+    _bindHiveWatcher();
+    _boxSwitchSub = HiveService.userBoxesChanged.listen((_) {
+      _bindHiveWatcher();
+      loadBudget();
     });
+  }
+
+  void _bindHiveWatcher() {
+    _budgetsWatchSub?.cancel();
+    try {
+      _budgetsWatchSub = HiveService.budgets.watch().listen((_) {
+        _debounceTimer?.cancel();
+        _debounceTimer = Timer(const Duration(milliseconds: 150), () => loadBudget());
+      });
+    } catch (_) {}
   }
 
   @override
   void dispose() {
     _debounceTimer?.cancel();
+    _budgetsWatchSub?.cancel();
+    _boxSwitchSub?.cancel();
     super.dispose();
   }
 

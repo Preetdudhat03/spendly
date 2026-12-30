@@ -140,6 +140,7 @@ class NotificationsNotifier extends StateNotifier<NotificationsState> {
   @override
   void dispose() {
     _hiveSubscription?.cancel();
+    _boxSwitchSubscription?.cancel();
     _debounceTimer?.cancel();
     super.dispose();
   }
