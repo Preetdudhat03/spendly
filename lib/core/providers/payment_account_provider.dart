@@ -3,7 +3,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:spendly/core/providers/auth_providers.dart';
-import 'package:spendly/core/providers/state_providers.dart';
 import 'package:spendly/core/repositories/family_repository.dart';
 import 'package:spendly/core/repositories/payment_account_repository.dart';
 import 'package:spendly/core/services/hive_service.dart';

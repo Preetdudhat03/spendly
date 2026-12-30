@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
 import 'package:spendly/core/services/hive_service.dart';
@@ -8,6 +7,24 @@ import 'package:spendly/models/expense.dart';
 import 'package:spendly/models/hive/expense_model.dart';
 import 'package:spendly/models/hive/payment_account_model.dart';
 import 'package:spendly/models/payment_account.dart';
+
+class _LegacyExpenseBinaryReader implements BinaryReader {
+  final List<int> _bytes;
+  final List<dynamic> _values;
+  int _byteIndex = 0;
+  int _valueIndex = 0;
+
+  _LegacyExpenseBinaryReader(this._bytes, this._values);
+
+  @override
+  int readByte() => _bytes[_byteIndex++];
+
+  @override
+  dynamic read([int? typeId]) => _values[_valueIndex++];
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 class _InMemoryKeyBackend implements KeyStorageBackend {
   final Map<String, String> _store = {};
@@ -173,34 +190,22 @@ void main() {
 
   group('Task 7 & 8: Hive Model Serialization & Backward Compatibility', () {
     test('legacy 10-field ExpenseModel binary payload deserializes with safe 2.0 defaults', () {
-      // Simulate binary stream written by legacy 10-field ExpenseModelAdapter
-      final writer = BinaryWriterImpl(Hive);
       final dt = DateTime(2026, 10, 15, 11, 30);
-      writer
-        ..writeByte(10)
-        ..writeByte(0)
-        ..write('legacy-id-1')
-        ..writeByte(1)
-        ..write('fam-legacy')
-        ..writeByte(2)
-        ..write('user-legacy')
-        ..writeByte(3)
-        ..write(750.0)
-        ..writeByte(4)
-        ..write('Groceries')
-        ..writeByte(5)
-        ..write('Legacy store')
-        ..writeByte(6)
-        ..write('Cash')
-        ..writeByte(7)
-        ..write(dt)
-        ..writeByte(8)
-        ..write(dt)
-        ..writeByte(9)
-        ..write('Preet');
-
-      final bytes = Uint8List.fromList(writer.toBytes());
-      final reader = BinaryReaderImpl(bytes, Hive);
+      final reader = _LegacyExpenseBinaryReader(
+        [10, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+        [
+          'legacy-id-1',
+          'fam-legacy',
+          'user-legacy',
+          750.0,
+          'Groceries',
+          'Legacy store',
+          'Cash',
+          dt,
+          dt,
+          'Preet',
+        ],
+      );
       final model = ExpenseModelAdapter().read(reader);
       final domain = model.toDomain();
 

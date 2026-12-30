@@ -4,8 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:spendly/core/providers/payment_account_provider.dart';
-import 'package:spendly/core/providers/settings_provider.dart';
 import 'package:spendly/core/providers/state_providers.dart';
 import 'package:spendly/core/repositories/expense_repository.dart';
 import 'package:spendly/core/repositories/payment_account_repository.dart';

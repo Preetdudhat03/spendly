@@ -16,8 +16,6 @@ import 'package:spendly/features/analytics/providers/analytics_providers.dart';
 import 'package:spendly/features/expenses/models/home_financial_summary.dart';
 import 'package:spendly/models/budget.dart';
 import 'package:spendly/models/expense.dart';
-import 'package:spendly/models/family.dart';
-import 'package:spendly/models/family_member.dart';
 import 'package:spendly/models/hive/expense_model.dart';
 import 'package:spendly/models/hive/family_member_model.dart';
 import 'package:spendly/models/hive/family_model.dart';
