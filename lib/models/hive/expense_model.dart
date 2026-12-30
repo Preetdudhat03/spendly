@@ -35,34 +35,6 @@ class ExpenseModel extends HiveObject {
   @HiveField(9)
   final String createdByName;
 
-  // Appended fields for Spendly 2.0 (preserving @HiveField 0..9 for backward compatibility)
-  @HiveField(10)
-  final String? scope;
-
-  @HiveField(11)
-  final String? direction;
-
-  @HiveField(12)
-  final String? merchant;
-
-  @HiveField(13)
-  final String? paymentAccountId;
-
-  @HiveField(14)
-  final String? paymentAccountLabel;
-
-  @HiveField(15)
-  final String? referenceId;
-
-  @HiveField(16)
-  final String? entrySource;
-
-  @HiveField(17)
-  final double? confidenceScore;
-
-  @HiveField(18)
-  final String? clientMutationId;
-
   ExpenseModel({
     required this.id,
     required this.familyId,
@@ -74,15 +46,6 @@ class ExpenseModel extends HiveObject {
     required this.expenseDate,
     required this.createdAt,
     required this.createdByName,
-    this.scope,
-    this.direction,
-    this.merchant,
-    this.paymentAccountId,
-    this.paymentAccountLabel,
-    this.referenceId,
-    this.entrySource,
-    this.confidenceScore,
-    this.clientMutationId,
   });
 
   factory ExpenseModel.fromDomain(Expense expense) {
@@ -97,22 +60,10 @@ class ExpenseModel extends HiveObject {
       expenseDate: expense.expenseDate,
       createdAt: expense.createdAt,
       createdByName: expense.createdByName,
-      scope: expense.scope,
-      direction: expense.direction,
-      merchant: expense.merchant,
-      paymentAccountId: expense.paymentAccountId,
-      paymentAccountLabel: expense.paymentAccountLabel,
-      referenceId: expense.referenceId,
-      entrySource: expense.entrySource,
-      confidenceScore: expense.confidenceScore,
-      clientMutationId: expense.clientMutationId,
     );
   }
 
   Expense toDomain() {
-    final effectiveScope = (scope != null && ExpenseScope.all.contains(scope))
-        ? scope!
-        : (familyId.isEmpty ? ExpenseScope.personal : ExpenseScope.family);
     return Expense(
       id: id,
       familyId: familyId,
@@ -124,19 +75,6 @@ class ExpenseModel extends HiveObject {
       expenseDate: expenseDate,
       createdAt: createdAt,
       createdByName: createdByName,
-      scope: effectiveScope,
-      direction: (direction != null && TransactionDirection.all.contains(direction))
-          ? direction!
-          : TransactionDirection.expense,
-      merchant: merchant,
-      paymentAccountId: paymentAccountId,
-      paymentAccountLabel: paymentAccountLabel,
-      referenceId: referenceId,
-      entrySource: (entrySource != null && EntrySource.all.contains(entrySource))
-          ? entrySource!
-          : EntrySource.manual,
-      confidenceScore: confidenceScore,
-      clientMutationId: clientMutationId,
     );
   }
 }

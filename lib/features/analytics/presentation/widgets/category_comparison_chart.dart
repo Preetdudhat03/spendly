@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-import 'package:spendly/core/utils/currency_formatter.dart';
+import 'package:intl/intl.dart';
 import 'package:spendly/features/analytics/providers/analytics_providers.dart';
 import 'package:spendly/features/analytics/models/analytics_models.dart';
 import 'package:spendly/features/analytics/presentation/widgets/insight_drill_down_sheet.dart';
@@ -17,7 +17,11 @@ class CategoryComparisonChart extends StatelessWidget {
       return const SizedBox.shrink();
     }
 
-    final currencyFmt = CurrencyFormatter.numberFormat(decimalDigits: 2);
+    final currencyFmt = NumberFormat.currency(
+      locale: 'en_IN',
+      symbol: '₹',
+      decimalDigits: 2,
+    );
 
     // We sort shares descending (they are already sorted in the provider, but let's be sure)
     final sortedShares = List<CategoryInsight>.from(

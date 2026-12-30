@@ -211,31 +211,15 @@ class SupabaseDbService implements DbService {
     final userId = getCurrentUserId();
     if (userId == null) throw Exception('Must be logged in.');
 
-    // Find family (use secure lookup RPC if deployed, fallback to direct select)
+    // Find family
     final normalizedCode = familyCode.trim().toUpperCase();
-    Map<String, dynamic>? familyMap;
-    try {
-      final rpcRes = await _client.rpc(
-        'lookup_family_by_code',
-        params: {'p_code': normalizedCode},
-      );
-      if (rpcRes is List && rpcRes.isNotEmpty) {
-        familyMap = Map<String, dynamic>.from(rpcRes.first as Map);
-      } else if (rpcRes is Map) {
-        familyMap = Map<String, dynamic>.from(rpcRes);
-      }
-    } catch (_) {
-      final familyList = await _client.from('families').select().eq('family_code', normalizedCode);
-      if (familyList.isNotEmpty) {
-        familyMap = Map<String, dynamic>.from(familyList.first);
-      }
-    }
+    final familyList = await _client.from('families').select().eq('family_code', normalizedCode);
 
-    if (familyMap == null) {
+    if (familyList.isEmpty) {
       throw Exception('Family code not found.');
     }
 
-    final family = Family.fromJson(familyMap);
+    final family = Family.fromJson(familyList.first);
 
     // Check if already in family
     final memberList = await _client

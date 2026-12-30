@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:intl/intl.dart';
-import 'package:spendly/core/utils/currency_formatter.dart';
 import 'package:spendly/features/analytics/providers/analytics_providers.dart';
 import 'package:spendly/features/analytics/presentation/widgets/category_donut_chart.dart';
 
@@ -78,7 +77,11 @@ class _TopExpensesListState extends State<TopExpensesList> {
       );
     }
 
-    final currencyFmt = CurrencyFormatter.numberFormat(decimalDigits: 2);
+    final currencyFmt = NumberFormat.currency(
+      locale: 'en_IN',
+      symbol: '₹',
+      decimalDigits: 2,
+    );
     final dateFmt = DateFormat('MMM d, yyyy • h:mm a');
 
     return Card(

@@ -1,6 +1,6 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
-import 'package:spendly/core/utils/currency_formatter.dart';
+import 'package:intl/intl.dart';
 import 'package:spendly/features/analytics/providers/analytics_providers.dart';
 
 class BudgetAnalysisCard extends StatelessWidget {
@@ -10,7 +10,11 @@ class BudgetAnalysisCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final currencyFmt = CurrencyFormatter.numberFormat(decimalDigits: 2);
+    final currencyFmt = NumberFormat.currency(
+      locale: 'en_IN',
+      symbol: '₹',
+      decimalDigits: 2,
+    );
 
     final spent = state.totalSpent;
     final budget = state.budgetLimit;

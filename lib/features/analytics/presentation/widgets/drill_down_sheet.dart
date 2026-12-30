@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:spendly/core/providers/state_providers.dart';
-import 'package:spendly/core/utils/currency_formatter.dart';
 import 'package:spendly/features/expenses/widgets/expense_detail_modal.dart';
 import 'package:spendly/models/expense.dart';
 
@@ -104,7 +103,11 @@ class DrillDownSheet extends StatelessWidget {
     required List<Expense> activeExpenses,
     required double activeTotal,
   }) {
-    final currencyFmt = CurrencyFormatter.numberFormat(decimalDigits: 2);
+    final currencyFmt = NumberFormat.currency(
+      locale: 'en_IN',
+      symbol: '₹',
+      decimalDigits: 2,
+    );
     final dateFmt = DateFormat('MMM d, hh:mm a');
 
     // Aggregate by Member

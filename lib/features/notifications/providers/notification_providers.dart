@@ -90,7 +90,6 @@ class NotificationsNotifier extends StateNotifier<NotificationsState> {
   final NotificationRepository _repo;
   final Ref _ref;
   StreamSubscription? _hiveSubscription;
-  StreamSubscription<String>? _boxSwitchSubscription;
   Timer? _debounceTimer;
 
   NotificationsNotifier(this._repo, this._ref) : super(NotificationsState.initial()) {
@@ -98,10 +97,6 @@ class NotificationsNotifier extends StateNotifier<NotificationsState> {
     _ref.read(notificationServiceProvider);
 
     _listenToHive();
-    _boxSwitchSubscription = HiveService.userBoxesChanged.listen((_) {
-      _listenToHive();
-      loadNotifications();
-    });
     loadNotifications();
 
     // Listen to family changes to reload family-specific notifications
@@ -145,7 +140,6 @@ class NotificationsNotifier extends StateNotifier<NotificationsState> {
   @override
   void dispose() {
     _hiveSubscription?.cancel();
-    _boxSwitchSubscription?.cancel();
     _debounceTimer?.cancel();
     super.dispose();
   }

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:spendly/features/analytics/providers/analytics_providers.dart';
-import 'package:spendly/core/providers/settings_provider.dart';
 import 'package:spendly/core/providers/state_providers.dart';
 import 'package:spendly/core/widgets/capsule_top_bar.dart';
 import 'package:spendly/models/expense.dart';
@@ -46,7 +45,6 @@ class AnalyticsPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(analyticsProvider);
     final expenseState = ref.watch(expenseProvider);
-    ref.watch(settingsProvider.select((s) => s.currencySymbol));
 
     final isWide = MediaQuery.of(context).size.width > 720;
     final topInset = MediaQuery.of(context).padding.top;

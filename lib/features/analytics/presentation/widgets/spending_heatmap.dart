@@ -1,7 +1,6 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:spendly/core/utils/currency_formatter.dart';
 import 'package:spendly/features/analytics/providers/analytics_providers.dart';
 import 'drill_down_sheet.dart';
 
@@ -37,7 +36,11 @@ class SpendingHeatmap extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final currencyFmt = CurrencyFormatter.numberFormat(decimalDigits: 2);
+    final currencyFmt = NumberFormat.currency(
+      locale: 'en_IN',
+      symbol: '₹',
+      decimalDigits: 2,
+    );
     final dateFmt = DateFormat('EEE, MMM d');
     final colorScheme = Theme.of(context).colorScheme;
 

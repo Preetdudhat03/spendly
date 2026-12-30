@@ -2,7 +2,6 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:intl/intl.dart';
-import 'package:spendly/core/utils/currency_formatter.dart';
 import 'package:spendly/features/analytics/providers/analytics_providers.dart';
 
 class SpendingTrendChart extends StatelessWidget {
@@ -16,9 +15,9 @@ class SpendingTrendChart extends StatelessWidget {
       return const SizedBox.shrink();
     }
 
-    final symbol = CurrencyFormatter.activeSymbol;
-    final currencyFmt = CurrencyFormatter.numberFormat(
-      symbol: symbol,
+    final currencyFmt = NumberFormat.currency(
+      locale: 'en_IN',
+      symbol: '₹',
       decimalDigits: 2,
     );
     final dateFmt = DateFormat('MMM d');
@@ -206,9 +205,9 @@ class SpendingTrendChart extends StatelessWidget {
                             String formatted = '';
                             if (value >= 1000) {
                               formatted =
-                                  '$symbol${(value / 1000).toStringAsFixed(1)}k';
+                                  '₹${(value / 1000).toStringAsFixed(1)}k';
                             } else {
-                              formatted = '$symbol${value.toStringAsFixed(0)}';
+                              formatted = '₹${value.toStringAsFixed(0)}';
                             }
                             return SideTitleWidget(
                               axisSide: meta.axisSide,
@@ -344,7 +343,7 @@ class SpendingTrendChart extends StatelessWidget {
                       label: 'Highest Spend Day',
                       value: highestDayAmount > 0
                           ? currencyFmt.format(highestDayAmount)
-                          : '${symbol}0',
+                          : '₹0',
                       subtext: highestDayDate != null
                           ? dateFmt.format(highestDayDate)
                           : '-',
@@ -354,7 +353,7 @@ class SpendingTrendChart extends StatelessWidget {
                       label: 'Lowest Spend Day',
                       value: lowestDayAmount > 0
                           ? currencyFmt.format(lowestDayAmount)
-                          : '${symbol}0',
+                          : '₹0',
                       subtext: lowestDayDate != null
                           ? dateFmt.format(lowestDayDate)
                           : '-',

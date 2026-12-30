@@ -4,7 +4,6 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:intl/intl.dart';
-import 'package:spendly/core/utils/currency_formatter.dart';
 import 'package:spendly/features/analytics/providers/analytics_providers.dart';
 import 'package:spendly/features/analytics/presentation/widgets/category_donut_chart.dart';
 import 'package:spendly/models/expense.dart';
@@ -35,9 +34,9 @@ class _StackedChartConsumer extends ConsumerWidget {
       return const SizedBox.shrink();
     }
 
-    final symbol = CurrencyFormatter.activeSymbol;
-    final currencyFmt = CurrencyFormatter.numberFormat(
-      symbol: symbol,
+    final currencyFmt = NumberFormat.currency(
+      locale: 'en_IN',
+      symbol: '₹',
       decimalDigits: 2,
     );
 
@@ -221,9 +220,9 @@ class _StackedChartConsumer extends ConsumerWidget {
                           String formatted = '';
                           if (value >= 1000) {
                             formatted =
-                                '$symbol${(value / 1000).toStringAsFixed(0)}k';
+                                '₹${(value / 1000).toStringAsFixed(0)}k';
                           } else {
-                            formatted = '$symbol${value.toStringAsFixed(0)}';
+                            formatted = '₹${value.toStringAsFixed(0)}';
                           }
                           return SideTitleWidget(
                             axisSide: meta.axisSide,

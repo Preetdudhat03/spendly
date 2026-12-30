@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
-import 'package:spendly/core/utils/currency_formatter.dart';
+import 'package:intl/intl.dart';
 import 'package:spendly/features/analytics/providers/analytics_providers.dart';
 import 'drill_down_sheet.dart';
 
@@ -107,7 +107,11 @@ class _PaymentMethodChartState extends State<PaymentMethodChart> {
       return const SizedBox.shrink();
     }
 
-    final currencyFmt = CurrencyFormatter.numberFormat(decimalDigits: 2);
+    final currencyFmt = NumberFormat.currency(
+      locale: 'en_IN',
+      symbol: '₹',
+      decimalDigits: 2,
+    );
 
     // Build chart sections
     final sections = List<PieChartSectionData>.generate(

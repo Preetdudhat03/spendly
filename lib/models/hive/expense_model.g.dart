@@ -27,22 +27,13 @@ class ExpenseModelAdapter extends TypeAdapter<ExpenseModel> {
       expenseDate: fields[7] as DateTime,
       createdAt: fields[8] as DateTime,
       createdByName: fields[9] as String,
-      scope: fields[10] as String?,
-      direction: fields[11] as String?,
-      merchant: fields[12] as String?,
-      paymentAccountId: fields[13] as String?,
-      paymentAccountLabel: fields[14] as String?,
-      referenceId: fields[15] as String?,
-      entrySource: fields[16] as String?,
-      confidenceScore: (fields[17] as num?)?.toDouble(),
-      clientMutationId: fields[18] as String?,
     );
   }
 
   @override
   void write(BinaryWriter writer, ExpenseModel obj) {
     writer
-      ..writeByte(19)
+      ..writeByte(10)
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -62,25 +53,7 @@ class ExpenseModelAdapter extends TypeAdapter<ExpenseModel> {
       ..writeByte(8)
       ..write(obj.createdAt)
       ..writeByte(9)
-      ..write(obj.createdByName)
-      ..writeByte(10)
-      ..write(obj.scope)
-      ..writeByte(11)
-      ..write(obj.direction)
-      ..writeByte(12)
-      ..write(obj.merchant)
-      ..writeByte(13)
-      ..write(obj.paymentAccountId)
-      ..writeByte(14)
-      ..write(obj.paymentAccountLabel)
-      ..writeByte(15)
-      ..write(obj.referenceId)
-      ..writeByte(16)
-      ..write(obj.entrySource)
-      ..writeByte(17)
-      ..write(obj.confidenceScore)
-      ..writeByte(18)
-      ..write(obj.clientMutationId);
+      ..write(obj.createdByName);
   }
 
   @override

@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:spendly/core/utils/currency_formatter.dart';
+import 'package:intl/intl.dart';
 import 'package:spendly/features/analytics/providers/analytics_providers.dart';
 
 class FinancialSummaryCards extends StatelessWidget {
@@ -9,9 +9,9 @@ class FinancialSummaryCards extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final symbol = CurrencyFormatter.activeSymbol;
-    final currencyFmt = CurrencyFormatter.numberFormat(
-      symbol: symbol,
+    final currencyFmt = NumberFormat.currency(
+      locale: 'en_IN',
+      symbol: '₹',
       decimalDigits: 2,
     );
 
@@ -136,7 +136,7 @@ class FinancialSummaryCards extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
-                      '$symbol${state.budgetLimit.toStringAsFixed(0)} Limit',
+                      '₹${state.budgetLimit.toStringAsFixed(0)} Limit',
                       style: TextStyle(
                         fontSize: 10,
                         color: colorScheme.onSurfaceVariant,

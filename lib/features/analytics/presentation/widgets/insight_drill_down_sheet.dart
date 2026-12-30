@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
-import 'package:spendly/core/utils/currency_formatter.dart';
 import 'package:spendly/features/analytics/models/analytics_models.dart';
 import 'package:spendly/features/analytics/providers/analytics_providers.dart';
 import 'package:spendly/features/expenses/widgets/expense_detail_modal.dart';
@@ -97,7 +96,11 @@ class InsightDrillDownSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final currencyFmt = CurrencyFormatter.numberFormat(decimalDigits: 2);
+    final currencyFmt = NumberFormat.currency(
+      locale: 'en_IN',
+      symbol: '₹',
+      decimalDigits: 2,
+    );
 
     return DraggableScrollableSheet(
       initialChildSize: 0.65,

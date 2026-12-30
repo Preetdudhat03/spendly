@@ -1,8 +1,6 @@
-import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:uuid/uuid.dart';
-import 'package:spendly/core/services/secure_key_service.dart';
 import 'package:spendly/models/hive/expense_model.dart';
 import 'package:spendly/models/hive/family_model.dart';
 import 'package:spendly/models/hive/family_member_model.dart';
@@ -10,7 +8,6 @@ import 'package:spendly/models/hive/budget_model.dart';
 import 'package:spendly/models/hive/profile_model.dart';
 import 'package:spendly/models/hive/pending_operation_model.dart';
 import 'package:spendly/models/hive/sync_metadata_model.dart';
-import 'package:spendly/models/hive/payment_account_model.dart';
 
 class HiveService {
   static const String guestNamespace = 'guest_local';
@@ -19,7 +16,6 @@ class HiveService {
   static const String familyMembersBox = 'family_members';
   static const String expensesBox = 'expenses';
   static const String budgetsBox = 'budgets';
-  static const String paymentAccountsBox = 'payment_accounts';
   static const String settingsBox = 'settings';
   static const String pendingOperationsBox = 'pending_operations';
   static const String syncMetadataBox = 'sync_metadata';
@@ -28,45 +24,11 @@ class HiveService {
   static const String notificationsBox = 'notifications';
   static const String notificationPreferencesBox = 'notification_preferences';
 
-  /// Ordered longest-first so multi-word prefixes (e.g. `family_members_uid`,
-  /// `notification_preferences_uid`, `payment_accounts_uid`) resolve unambiguously.
-  static const List<String> _knownUserBoxBases = [
-    notificationPreferencesBox,
-    pendingOperationsBox,
-    paymentAccountsBox,
-    analyticsCacheBox,
-    familyMembersBox,
-    syncMetadataBox,
-    notificationsBox,
-    profilesBox,
-    familiesBox,
-    expensesBox,
-    budgetsBox,
-    syncLogBox,
-  ];
-
   static String _activeUserId = guestNamespace;
   static List<int>? _encryptionKey;
   static String? _cachedDeviceId;
-  static int _boxEpoch = 0;
-
-  static final StreamController<String> _userBoxesChangedController =
-      StreamController<String>.broadcast();
 
   static String get currentUserId => _activeUserId;
-  static int get boxEpoch => _boxEpoch;
-  static Stream<String> get userBoxesChanged => _userBoxesChangedController.stream;
-
-  /// Resolves the base box name from a namespaced box name such as
-  /// `family_members_user123` -> `family_members`.
-  static String resolveBaseBoxName(String boxName) {
-    for (final base in _knownUserBoxBases) {
-      if (boxName == base || boxName.startsWith('${base}_')) {
-        return base;
-      }
-    }
-    return boxName.split('_').first;
-  }
 
   static String get deviceId {
     if (_cachedDeviceId != null) return _cachedDeviceId!;
@@ -86,7 +48,10 @@ class HiveService {
     return '${baseName}_$uid';
   }
 
-  static void registerAdapters() {
+  static Future<void> init() async {
+    await Hive.initFlutter();
+
+    // Register Adapters
     if (!Hive.isAdapterRegistered(0)) Hive.registerAdapter(ExpenseModelAdapter());
     if (!Hive.isAdapterRegistered(1)) Hive.registerAdapter(FamilyModelAdapter());
     if (!Hive.isAdapterRegistered(2)) Hive.registerAdapter(FamilyMemberModelAdapter());
@@ -94,19 +59,12 @@ class HiveService {
     if (!Hive.isAdapterRegistered(4)) Hive.registerAdapter(ProfileModelAdapter());
     if (!Hive.isAdapterRegistered(5)) Hive.registerAdapter(PendingOperationModelAdapter());
     if (!Hive.isAdapterRegistered(6)) Hive.registerAdapter(SyncMetadataModelAdapter());
-    if (!Hive.isAdapterRegistered(7)) Hive.registerAdapter(PaymentAccountModelAdapter());
-  }
-
-  static Future<void> init({KeyStorageBackend? keyStorageBackend}) async {
-    await Hive.initFlutter();
-
-    registerAdapters();
 
     // 1. Always open global settings box first (unencrypted)
     await Hive.openBox<dynamic>(settingsBox);
 
-    // 2. Load or migrate AES encryption key into OS-backed secure storage
-    await _initEncryptionKey(keyStorageBackend: keyStorageBackend);
+    // 2. Initialize encryption key
+    _initEncryptionKey();
 
     // 3. Ensure device ID exists
     deviceId;
@@ -130,7 +88,6 @@ class HiveService {
       _openEncryptedBox<FamilyMemberModel>(getUserBoxName(familyMembersBox, guestNamespace), cipher),
       _openEncryptedBox<ExpenseModel>(getUserBoxName(expensesBox, guestNamespace), cipher),
       _openEncryptedBox<BudgetModel>(getUserBoxName(budgetsBox, guestNamespace), cipher),
-      _openEncryptedBox<PaymentAccountModel>(getUserBoxName(paymentAccountsBox, guestNamespace), cipher),
       _openEncryptedBox<PendingOperationModel>(getUserBoxName(pendingOperationsBox, guestNamespace), cipher),
       _openUnencryptedBox<SyncMetadataModel>(getUserBoxName(syncMetadataBox, guestNamespace)),
       _openUnencryptedBox<dynamic>(getUserBoxName(analyticsCacheBox, guestNamespace)),
@@ -140,36 +97,19 @@ class HiveService {
     ]);
   }
 
-  static Future<void> _initEncryptionKey({KeyStorageBackend? keyStorageBackend}) async {
-    _encryptionKey = await SecureKeyService.loadOrMigrateHiveKey(
-      settingsBox: settings,
-      backend: keyStorageBackend,
-    );
-  }
-
-  /// Sets the encryption key explicitly (useful for isolated unit tests).
-  @visibleForTesting
-  static void setEncryptionKeyForTesting(List<int>? key) {
-    _encryptionKey = key;
-  }
-
-  /// Resets active user state in unit tests without requiring Flutter platform channels.
-  @visibleForTesting
-  static void resetActiveUserForTesting([String userId = guestNamespace]) {
-    _activeUserId = userId;
-    _cachedDeviceId = null;
-    _boxEpoch++;
-    if (!_userBoxesChangedController.isClosed) {
-      _userBoxesChangedController.add(userId);
+  static void _initEncryptionKey() {
+    final storedKeyHex = settings.get('hive_encryption_key') as String?;
+    if (storedKeyHex != null && storedKeyHex.isNotEmpty) {
+      _encryptionKey = storedKeyHex.split(',').map((e) => int.parse(e)).toList();
+    } else {
+      _encryptionKey = Hive.generateSecureKey();
+      settings.put('hive_encryption_key', _encryptionKey!.join(','));
     }
   }
 
   static Future<void> openUserBoxes(String userId) async {
     final cleanUserId = userId.isNotEmpty ? userId : guestNamespace;
-    final alreadyActiveAndOpen = _activeUserId == cleanUserId &&
-        Hive.isBoxOpen(getUserBoxName(expensesBox, cleanUserId)) &&
-        Hive.isBoxOpen(getUserBoxName(paymentAccountsBox, cleanUserId));
-    if (alreadyActiveAndOpen) {
+    if (_activeUserId == cleanUserId && Hive.isBoxOpen(getUserBoxName(expensesBox, cleanUserId))) {
       return;
     }
 
@@ -182,7 +122,6 @@ class HiveService {
       _openEncryptedBox<FamilyMemberModel>(getUserBoxName(familyMembersBox, cleanUserId), cipher),
       _openEncryptedBox<ExpenseModel>(getUserBoxName(expensesBox, cleanUserId), cipher),
       _openEncryptedBox<BudgetModel>(getUserBoxName(budgetsBox, cleanUserId), cipher),
-      _openEncryptedBox<PaymentAccountModel>(getUserBoxName(paymentAccountsBox, cleanUserId), cipher),
       _openEncryptedBox<PendingOperationModel>(getUserBoxName(pendingOperationsBox, cleanUserId), cipher),
 
       // Unencrypted metadata boxes
@@ -193,16 +132,8 @@ class HiveService {
       _openUnencryptedBox<dynamic>(getUserBoxName(notificationPreferencesBox, cleanUserId)),
     ]);
 
-    final userSwitched = _activeUserId != cleanUserId;
     _activeUserId = cleanUserId;
     await settings.put('active_user_id', cleanUserId);
-
-    if (userSwitched) {
-      _boxEpoch++;
-      if (!_userBoxesChangedController.isClosed) {
-        _userBoxesChangedController.add(cleanUserId);
-      }
-    }
   }
 
   static Future<Box<T>> _openEncryptedBox<T>(String boxName, HiveAesCipher? cipher) async {
@@ -242,7 +173,6 @@ class HiveService {
   static Box<FamilyMemberModel> get familyMembers => _getOrFallback<FamilyMemberModel>(getUserBoxName(familyMembersBox));
   static Box<ExpenseModel> get expenses => _getOrFallback<ExpenseModel>(getUserBoxName(expensesBox));
   static Box<BudgetModel> get budgets => _getOrFallback<BudgetModel>(getUserBoxName(budgetsBox));
-  static Box<PaymentAccountModel> get paymentAccounts => _getOrFallback<PaymentAccountModel>(getUserBoxName(paymentAccountsBox));
   static Box<PendingOperationModel> get pendingOperations => _getOrFallback<PendingOperationModel>(getUserBoxName(pendingOperationsBox));
   static Box<SyncMetadataModel> get syncMetadata => _getOrFallback<SyncMetadataModel>(getUserBoxName(syncMetadataBox));
   static Box<dynamic> get analyticsCache => _getOrFallback<dynamic>(getUserBoxName(analyticsCacheBox));
@@ -257,7 +187,7 @@ class HiveService {
     if (Hive.isBoxOpen(boxName)) {
       return Hive.box<T>(boxName);
     }
-    final baseName = resolveBaseBoxName(boxName);
+    final baseName = boxName.split('_').first;
 
     // Fallback 1: check if active user box is open
     final activeBoxName = getUserBoxName(baseName);
@@ -276,24 +206,7 @@ class HiveService {
       return Hive.box<T>(baseName);
     }
 
-    throw StateError('Hive box $boxName (base: $baseName) is not open. Call openUserBoxes() first.');
-  }
-
-  // Personal-only onboarding flag helpers (per userId)
-  static String _personalModeKey(String userId) => 'personal_mode_enabled_$userId';
-
-  static bool isPersonalModeEnabled(String? userId) {
-    if (userId == null || userId.isEmpty) return false;
-    try {
-      return settings.get(_personalModeKey(userId), defaultValue: false) == true;
-    } catch (_) {
-      return false;
-    }
-  }
-
-  static Future<void> setPersonalModeEnabled(String userId, bool enabled) async {
-    if (userId.isEmpty) return;
-    await settings.put(_personalModeKey(userId), enabled);
+    throw StateError('Hive box $boxName is not open. Call openUserBoxes() first.');
   }
 
   // Namespace Registry Helpers

@@ -2,8 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:spendly/core/providers/state_providers.dart';
-import 'package:spendly/core/services/hive_service.dart';
-import 'package:spendly/features/accounts/views/payment_accounts_screen.dart';
 import 'package:spendly/features/auth/views/login_screen.dart';
 import 'package:spendly/features/auth/views/register_screen.dart';
 import 'package:spendly/features/auth/views/forgot_password_screen.dart';
@@ -88,11 +86,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       }
 
       final hasFamily = family.family != null;
-      final isPersonalMode =
-          family.isPersonalMode || HiveService.isPersonalModeEnabled(auth.userId);
       final isSettingUpFamily = state.matchedLocation == '/family-setup';
 
-      if (!hasFamily && !isPersonalMode && !isSettingUpFamily) {
+      if (!hasFamily && !isSettingUpFamily) {
         return '/family-setup';
       }
 
@@ -104,7 +100,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         return '/home';
       }
 
-      if ((hasFamily || isPersonalMode) && ref.read(pendingQuickAddProvider)) {
+      if (hasFamily && ref.read(pendingQuickAddProvider)) {
         Future.microtask(() {
           ref.read(pendingQuickAddProvider.notifier).state = false;
         });
@@ -235,10 +231,6 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/notifications',
         builder: (context, state) => const NotificationsPage(),
       ),
-      GoRoute(
-        path: '/payment-accounts',
-        builder: (context, state) => const PaymentAccountsScreen(),
-      ),
     ],
     errorBuilder: (context, state) => AuthCallbackScreen(
       callbackUri: state.uri,
@@ -260,7 +252,6 @@ class _ProviderListenable extends ChangeNotifier {
     });
     ref.listen(familyProvider, (previous, next) {
       if (previous?.family?.id != next.family?.id ||
-          previous?.isPersonalMode != next.isPersonalMode ||
           previous?.hasLoaded != next.hasLoaded ||
           previous?.isLoading != next.isLoading) {
         notifyListeners();

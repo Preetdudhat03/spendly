@@ -1,7 +1,6 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:spendly/core/utils/currency_formatter.dart';
 import 'package:spendly/features/analytics/providers/analytics_providers.dart';
 import 'package:spendly/models/expense.dart';
 import 'package:spendly/features/analytics/presentation/widgets/category_donut_chart.dart';
@@ -33,6 +32,11 @@ class SpendingCalendar extends StatelessWidget {
   ) {
     if (totalAmount <= 0) return;
 
+    final currencyFmt = NumberFormat.currency(
+      locale: 'en_IN',
+      symbol: '₹',
+      decimalDigits: 2,
+    );
     final dateFmt = DateFormat('EEEE, MMMM d, yyyy');
 
     // Filter all expenses for this specific day
@@ -87,7 +91,11 @@ class SpendingCalendar extends StatelessWidget {
     }
 
     // Days of the month
-    final symbol = CurrencyFormatter.activeSymbol;
+    final currencyFmt = NumberFormat.currency(
+      locale: 'en_IN',
+      symbol: '₹',
+      decimalDigits: 2,
+    );
 
     for (int day = 1; day <= daysInMonth; day++) {
       final date = DateTime(now.year, now.month, day);
@@ -129,7 +137,7 @@ class SpendingCalendar extends StatelessWidget {
                     right: 0,
                     child: Center(
                       child: Text(
-                        '$symbol${amount.toStringAsFixed(0)}',
+                        '₹${amount.toStringAsFixed(0)}',
                         style: TextStyle(
                           fontSize: 6.5,
                           fontWeight: FontWeight.bold,
@@ -225,7 +233,7 @@ class SpendingCalendar extends StatelessWidget {
                 ),
                 const SizedBox(width: 3),
                 Text(
-                  'Under ${symbol}500',
+                  'Under ₹500',
                   style: TextStyle(
                     fontSize: 9,
                     color: colorScheme.onSurfaceVariant,
@@ -242,7 +250,7 @@ class SpendingCalendar extends StatelessWidget {
                 ),
                 const SizedBox(width: 3),
                 Text(
-                  '${symbol}500 - ${symbol}2000',
+                  '₹500 - ₹2000',
                   style: TextStyle(
                     fontSize: 9,
                     color: colorScheme.onSurfaceVariant,
@@ -259,7 +267,7 @@ class SpendingCalendar extends StatelessWidget {
                 ),
                 const SizedBox(width: 3),
                 Text(
-                  'Above ${symbol}2000',
+                  'Above ₹2000',
                   style: TextStyle(
                     fontSize: 9,
                     color: colorScheme.onSurfaceVariant,

@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:spendly/core/utils/currency_formatter.dart';
+import 'package:intl/intl.dart';
 import 'package:spendly/features/analytics/providers/analytics_providers.dart';
 import 'package:spendly/features/analytics/models/analytics_models.dart';
 
@@ -14,9 +14,9 @@ class DiagnosticIntelligenceCard extends StatelessWidget {
     if (diagnostic == null) return const SizedBox.shrink();
 
     final colorScheme = Theme.of(context).colorScheme;
-    final symbol = CurrencyFormatter.activeSymbol;
-    final currencyFmt = CurrencyFormatter.numberFormat(
-      symbol: symbol,
+    final currencyFmt = NumberFormat.currency(
+      locale: 'en_IN',
+      symbol: '₹',
       decimalDigits: 2,
     );
 
@@ -102,7 +102,7 @@ class DiagnosticIntelligenceCard extends StatelessWidget {
                 ),
                 _buildStatMetric(
                   context,
-                  '<${symbol}200 Purchases',
+                  '<₹200 Purchases',
                   currencyFmt.format(diagnostic.smallPurchasesTotal),
                 ),
               ],

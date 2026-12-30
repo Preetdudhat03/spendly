@@ -5,16 +5,12 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:spendly/core/services/hive_service.dart';
-import 'package:spendly/core/utils/connectivity_helper.dart';
-import 'package:spendly/models/expense.dart';
 import 'package:spendly/models/hive/expense_model.dart';
 import 'package:spendly/models/hive/family_model.dart';
 import 'package:spendly/models/hive/family_member_model.dart';
 import 'package:spendly/models/hive/budget_model.dart';
-import 'package:spendly/models/hive/payment_account_model.dart';
 import 'package:spendly/models/hive/pending_operation_model.dart';
 import 'package:spendly/models/hive/sync_metadata_model.dart';
-import 'package:spendly/core/providers/payment_account_provider.dart';
 import 'package:spendly/core/providers/state_providers.dart';
 
 final syncStateProvider = StateProvider<bool>((ref) => false);
@@ -78,11 +74,8 @@ class SyncService {
   final SupabaseClient _client = Supabase.instance.client;
   StreamSubscription? _connectivitySubscription;
   StreamSubscription? _pendingOpsSubscription;
-  StreamSubscription<String>? _boxSwitchSubscription;
   RealtimeChannel? _realtimeChannel;
-  RealtimeChannel? _personalRealtimeChannel;
   String? _subscribedFamilyId;
-  String? _subscribedUserId;
   Timer? _syncDebounceTimer;
   Timer? _realtimeDebounceTimer;
   DateTime? _lastSyncFailureTime;
@@ -99,42 +92,34 @@ class SyncService {
     return Duration(seconds: seconds);
   }
 
-  void _bindPendingOpsWatcher() {
-    _pendingOpsSubscription?.cancel();
-    try {
-      _pendingOpsSubscription = HiveService.pendingOperations.watch().listen((event) {
-        if (event.deleted) return; // Ignore deletion events
-        if (_isSyncing || _ref.read(syncStateProvider)) return; // Ignore local changes during sync
-
-        // Exponential backoff cool-down on consecutive failures
-        final backoff = computeBackoffDuration(_consecutiveFailures);
-        if (_lastSyncFailureTime != null &&
-            DateTime.now().difference(_lastSyncFailureTime!) < backoff) {
-          return;
-        }
-
-        _syncDebounceTimer?.cancel();
-        _syncDebounceTimer = Timer(const Duration(milliseconds: 500), () {
-          syncNow();
-        });
-      });
-    } catch (e) {
-      debugPrint('SyncService: Failed to bind pending ops watcher: $e');
-    }
-  }
-
   void initialize() {
     _connectivitySubscription = Connectivity().onConnectivityChanged.listen((results) {
-      if (ConnectivityHelper.isConnectedResults(results)) {
+      final result = results.first;
+      if (result == ConnectivityResult.mobile || 
+          result == ConnectivityResult.wifi || 
+          result == ConnectivityResult.ethernet) {
         _lastSyncFailureTime = null; // Reset failure timer on network change
         _consecutiveFailures = 0;
         syncNow();
       }
     });
 
-    _bindPendingOpsWatcher();
-    _boxSwitchSubscription = HiveService.userBoxesChanged.listen((_) {
-      _bindPendingOpsWatcher();
+    // Automatically trigger sync whenever a new pending operation is added
+    _pendingOpsSubscription = HiveService.pendingOperations.watch().listen((event) {
+      if (event.deleted) return; // Ignore deletion events
+      if (_isSyncing || _ref.read(syncStateProvider)) return; // Ignore local changes during sync
+
+      // Exponential backoff cool-down on consecutive failures
+      final backoff = computeBackoffDuration(_consecutiveFailures);
+      if (_lastSyncFailureTime != null &&
+          DateTime.now().difference(_lastSyncFailureTime!) < backoff) {
+        return;
+      }
+
+      _syncDebounceTimer?.cancel();
+      _syncDebounceTimer = Timer(const Duration(milliseconds: 500), () {
+        syncNow();
+      });
     });
 
     // Only run initial sync if native user is already authenticated
@@ -161,7 +146,6 @@ class SyncService {
   void dispose() {
     _connectivitySubscription?.cancel();
     _pendingOpsSubscription?.cancel();
-    _boxSwitchSubscription?.cancel();
     _syncDebounceTimer?.cancel();
     _realtimeDebounceTimer?.cancel();
     _unsubscribeRealtime();
@@ -178,66 +162,11 @@ class SyncService {
         debugPrint('SyncService: Error removing realtime channel: $e');
       }
     }
-    final personalChannel = _personalRealtimeChannel;
-    if (personalChannel != null) {
-      _personalRealtimeChannel = null;
-      _subscribedUserId = null;
-      try {
-        _client.removeChannel(personalChannel);
-      } catch (e) {
-        debugPrint('SyncService: Error removing personal realtime channel: $e');
-      }
-    }
-  }
-
-  void _subscribeToPersonalRealtime(String userId) {
-    if (_subscribedUserId == userId && _personalRealtimeChannel != null) return;
-    final old = _personalRealtimeChannel;
-    if (old != null) {
-      _personalRealtimeChannel = null;
-      try {
-        _client.removeChannel(old);
-      } catch (_) {}
-    }
-
-    _subscribedUserId = userId;
-    final channel = _client.channel('spendly_personal_$userId');
-    channel
-        .onPostgresChanges(
-          event: PostgresChangeEvent.all,
-          schema: 'public',
-          table: 'expenses',
-          filter: PostgresChangeFilter(
-            type: PostgresChangeFilterType.eq,
-            column: 'created_by',
-            value: userId,
-          ),
-          callback: _handleExpenseRealtimeEvent,
-        )
-        .onPostgresChanges(
-          event: PostgresChangeEvent.all,
-          schema: 'public',
-          table: 'payment_accounts',
-          filter: PostgresChangeFilter(
-            type: PostgresChangeFilterType.eq,
-            column: 'user_id',
-            value: userId,
-          ),
-          callback: (_) => _scheduleRealtimeSync(),
-        )
-        .subscribe();
-    _personalRealtimeChannel = channel;
   }
 
   void _subscribeToRealtime(String familyId) {
     if (_subscribedFamilyId == familyId && _realtimeChannel != null) return;
-    final old = _realtimeChannel;
-    if (old != null) {
-      _realtimeChannel = null;
-      try {
-        _client.removeChannel(old);
-      } catch (_) {}
-    }
+    _unsubscribeRealtime();
 
     _subscribedFamilyId = familyId;
     final channel = _client.channel('spendly_family_$familyId');
@@ -314,49 +243,26 @@ class SyncService {
           .where((m) => m.userId == createdBy)
           .firstOrNull;
 
-      final model = _expenseModelFromRecord(
-        record,
-        createdByName: member?.displayName ?? 'Family Member',
+      await HiveService.expenses.put(
+        id,
+        ExpenseModel(
+          id: id,
+          familyId: record['family_id'] as String,
+          createdBy: createdBy,
+          amount: (record['amount'] as num).toDouble(),
+          category: record['category'] as String,
+          description: record['description'] as String? ?? '',
+          paymentMethod: record['payment_method'] as String? ?? 'UPI',
+          expenseDate: DateTime.parse(record['expense_date'] as String).toLocal(),
+          createdAt: DateTime.parse(record['created_at'] as String).toLocal(),
+          createdByName: member?.displayName ?? 'Family Member',
+        ),
       );
-      await HiveService.expenses.put(id, model);
       _ref.read(expenseProvider.notifier).loadExpenses();
     } catch (e) {
       debugPrint('SyncService: Realtime expense event error: $e');
       _scheduleRealtimeSync();
     }
-  }
-
-  ExpenseModel _expenseModelFromRecord(
-    Map<String, dynamic> record, {
-    required String createdByName,
-  }) {
-    final rawFamilyId = record['family_id'] as String? ?? '';
-    final rawScope = record['scope'] as String?;
-    final effectiveScope = (rawScope != null && ExpenseScope.all.contains(rawScope))
-        ? rawScope
-        : (rawFamilyId.isEmpty ? ExpenseScope.personal : ExpenseScope.family);
-
-    return ExpenseModel(
-      id: record['id'] as String,
-      familyId: rawFamilyId,
-      createdBy: record['created_by'] as String? ?? '',
-      amount: (record['amount'] as num).toDouble(),
-      category: record['category'] as String,
-      description: record['description'] as String? ?? '',
-      paymentMethod: record['payment_method'] as String? ?? 'UPI',
-      expenseDate: DateTime.parse(record['expense_date'] as String).toLocal(),
-      createdAt: DateTime.parse(record['created_at'] as String).toLocal(),
-      createdByName: createdByName,
-      scope: effectiveScope,
-      direction: record['direction'] as String? ?? TransactionDirection.expense,
-      merchant: record['merchant'] as String?,
-      paymentAccountId: record['payment_account_id'] as String?,
-      paymentAccountLabel: record['payment_account_label'] as String?,
-      referenceId: record['reference_id'] as String?,
-      entrySource: record['entry_source'] as String? ?? EntrySource.manual,
-      confidenceScore: (record['confidence_score'] as num?)?.toDouble(),
-      clientMutationId: record['client_mutation_id'] as String?,
-    );
   }
 
   bool _isNetworkError(Object error) {
@@ -491,63 +397,22 @@ class SyncService {
   Future<void> _processOperation(PendingOperationModel op) async {
     switch (op.type) {
       case 'ADD_EXPENSE':
-        final payload = Map<String, dynamic>.from(op.payload);
+        final payload = op.payload;
         final tempId = payload['id'] as String;
         final localExpense = HiveService.expenses.get(tempId);
-
-        final scope = (payload['scope'] as String?) ??
-            ((payload['family_id'] == null || (payload['family_id'] as String).isEmpty)
-                ? ExpenseScope.personal
-                : ExpenseScope.family);
-        final familyIdValue =
-            scope == ExpenseScope.personal ? null : payload['family_id'];
-        final mutationId = payload['client_mutation_id'] as String?;
-
-        final insertData = <String, dynamic>{
-          'family_id': familyIdValue,
+        
+        final response = await _client.from('expenses').insert({
+          'family_id': payload['family_id'],
           'created_by': payload['created_by'],
           'amount': payload['amount'],
           'category': payload['category'],
           'description': payload['description'],
           'payment_method': payload['payment_method'],
           'expense_date': payload['expense_date'],
-          'scope': scope,
-          'direction': payload['direction'] ?? TransactionDirection.expense,
-          if (payload['merchant'] != null) 'merchant': payload['merchant'],
-          if (payload['payment_account_id'] != null)
-            'payment_account_id': payload['payment_account_id'],
-          if (payload['payment_account_label'] != null)
-            'payment_account_label': payload['payment_account_label'],
-          if (payload['reference_id'] != null) 'reference_id': payload['reference_id'],
-          'entry_source': payload['entry_source'] ?? EntrySource.manual,
-          if (payload['confidence_score'] != null)
-            'confidence_score': payload['confidence_score'],
-          if (mutationId != null) 'client_mutation_id': mutationId,
-        };
-
-        Map<String, dynamic> response;
-        if (mutationId != null && mutationId.isNotEmpty) {
-          // Idempotent check/upsert via client_mutation_id prevents duplicate inserts on retry
-          final existing = await _client
-              .from('expenses')
-              .select()
-              .eq('client_mutation_id', mutationId)
-              .maybeSingle();
-          if (existing != null) {
-            response = Map<String, dynamic>.from(existing);
-          } else {
-            response = Map<String, dynamic>.from(
-              await _client.from('expenses').insert(insertData).select().single(),
-            );
-          }
-        } else {
-          response = Map<String, dynamic>.from(
-            await _client.from('expenses').insert(insertData).select().single(),
-          );
-        }
+        }).select().single();
 
         final newId = response['id'] as String;
-        final createdAt = DateTime.parse(response['created_at'] as String).toLocal();
+        final createdAt = DateTime.parse(response['created_at']).toLocal();
 
         if (localExpense != null) {
           final updatedExpense = ExpenseModel(
@@ -561,22 +426,13 @@ class SyncService {
             expenseDate: localExpense.expenseDate,
             createdAt: createdAt,
             createdByName: localExpense.createdByName,
-            scope: localExpense.scope,
-            direction: localExpense.direction,
-            merchant: localExpense.merchant,
-            paymentAccountId: localExpense.paymentAccountId,
-            paymentAccountLabel: localExpense.paymentAccountLabel,
-            referenceId: localExpense.referenceId,
-            entrySource: localExpense.entrySource,
-            confidenceScore: localExpense.confidenceScore,
-            clientMutationId: localExpense.clientMutationId,
           );
           await HiveService.expenses.delete(tempId);
           await HiveService.expenses.put(newId, updatedExpense);
         }
 
         final pendingOps = HiveService.pendingOperations.values
-            .where((p) => p.payload['id'] == tempId);
+            .where((p) => p.payload != null && p.payload['id'] == tempId);
         for (final p in pendingOps) {
           p.payload['id'] = newId;
           await p.save();
@@ -591,103 +447,10 @@ class SyncService {
           'description': payload['description'],
           'payment_method': payload['payment_method'],
           'expense_date': payload['expense_date'],
-          if (payload['scope'] != null) 'scope': payload['scope'],
-          if (payload['direction'] != null) 'direction': payload['direction'],
-          'merchant': payload['merchant'],
-          'payment_account_id': payload['payment_account_id'],
-          'payment_account_label': payload['payment_account_label'],
-          'reference_id': payload['reference_id'],
         }).eq('id', payload['id']).select();
         
         if (updateResponse.isEmpty) {
           debugPrint('SyncService: UPDATE_EXPENSE failed (0 rows) for id ${payload['id']}');
-        }
-        break;
-
-      case 'ADD_PAYMENT_ACCOUNT':
-        final payload = Map<String, dynamic>.from(op.payload);
-        final tempId = payload['id'] as String;
-        final localAccount = HiveService.paymentAccounts.get(tempId);
-        final mutationId = payload['client_mutation_id'] as String?;
-
-        final insertData = <String, dynamic>{
-          'user_id': payload['user_id'],
-          'family_id': payload['scope'] == 'personal' ? null : payload['family_id'],
-          'scope': payload['scope'] ?? 'personal',
-          'name': payload['name'],
-          'account_type': payload['account_type'],
-          'institution': payload['institution'],
-          'last4': payload['last4'],
-          'opening_balance': payload['opening_balance'] ?? 0.0,
-          'is_default': payload['is_default'] ?? false,
-          'is_archived': payload['is_archived'] ?? false,
-          if (mutationId != null) 'client_mutation_id': mutationId,
-        };
-
-        Map<String, dynamic> response;
-        if (mutationId != null && mutationId.isNotEmpty) {
-          final existing = await _client
-              .from('payment_accounts')
-              .select()
-              .eq('client_mutation_id', mutationId)
-              .maybeSingle();
-          if (existing != null) {
-            response = Map<String, dynamic>.from(existing);
-          } else {
-            response = Map<String, dynamic>.from(
-              await _client.from('payment_accounts').insert(insertData).select().single(),
-            );
-          }
-        } else {
-          response = Map<String, dynamic>.from(
-            await _client.from('payment_accounts').insert(insertData).select().single(),
-          );
-        }
-
-        final newId = response['id'] as String;
-        if (localAccount != null) {
-          final domain = localAccount.toDomain().copyWith(id: newId);
-          await HiveService.paymentAccounts.delete(tempId);
-          await HiveService.paymentAccounts.put(newId, PaymentAccountModel.fromDomain(domain));
-        }
-
-        for (final p in HiveService.pendingOperations.values) {
-          if (p.payload['id'] == tempId) {
-            p.payload['id'] = newId;
-            await p.save();
-          } else if (p.payload['payment_account_id'] == tempId) {
-            p.payload['payment_account_id'] = newId;
-            await p.save();
-          }
-        }
-        break;
-
-      case 'UPDATE_PAYMENT_ACCOUNT':
-        final payload = op.payload;
-        final accountId = payload['id'] as String;
-        if (!accountId.startsWith('local_')) {
-          await _client.from('payment_accounts').update({
-            'name': payload['name'],
-            'account_type': payload['account_type'],
-            'institution': payload['institution'],
-            'last4': payload['last4'],
-            'opening_balance': payload['opening_balance'] ?? 0.0,
-            'is_default': payload['is_default'] ?? false,
-            'is_archived': payload['is_archived'] ?? false,
-          }).eq('id', accountId);
-        }
-        break;
-
-      case 'DELETE_PAYMENT_ACCOUNT':
-        final accountId = op.payload['id'] as String;
-        if (!accountId.startsWith('local_')) {
-          await _client.from('payment_accounts').delete().eq('id', accountId);
-        } else {
-          final addOps = HiveService.pendingOperations.values
-              .where((p) => p.type == 'ADD_PAYMENT_ACCOUNT' && p.payload['id'] == accountId);
-          for (final p in addOps) {
-            await p.delete();
-          }
         }
         break;
 
@@ -858,24 +621,7 @@ class SyncService {
       }
     }
 
-    _subscribeToPersonalRealtime(userId);
-
-    // Pull Payment Accounts (both personal & family if applicable)
-    await _pullPaymentAccounts(userId: userId, familyId: familyId);
-
-    // Pull Personal Expenses (works with or without family membership!)
-    await _pullPersonalExpenses(userId: userId, forceFullSync: forceFullSync);
-
-    if (familyId == null) {
-      Future.microtask(() {
-        try {
-          _ref.read(familyProvider.notifier).loadFamily();
-          _ref.read(expenseProvider.notifier).loadExpenses();
-          _ref.read(paymentAccountsProvider.notifier).loadAccounts();
-        } catch (_) {}
-      });
-      return;
-    }
+    if (familyId == null) return;
 
     // Ensure Realtime subscription is active for this family
     _subscribeToRealtime(familyId);
@@ -975,8 +721,16 @@ class SyncService {
 
       if (!hasPendingOps) {
         final createdBy = e['created_by'];
-        expenseUpdates[e['id']] = _expenseModelFromRecord(
-          e,
+        expenseUpdates[e['id']] = ExpenseModel(
+          id: e['id'],
+          familyId: e['family_id'],
+          createdBy: createdBy,
+          amount: (e['amount'] as num).toDouble(),
+          category: e['category'],
+          description: e['description'] ?? '',
+          paymentMethod: e['payment_method'] ?? 'UPI',
+          expenseDate: DateTime.parse(e['expense_date']).toLocal(),
+          createdAt: DateTime.parse(e['created_at']).toLocal(),
           createdByName: nameCache[createdBy] ?? 'Family Member',
         );
       }
@@ -991,11 +745,7 @@ class SyncService {
       final expenseDeletions = <String>[];
       for (final id in localExpenseIds) {
         final e = HiveService.expenses.get(id);
-        if (e != null &&
-            e.familyId == familyId &&
-            (e.scope == null || e.scope == ExpenseScope.family) &&
-            !remoteExpenseIds.contains(id) &&
-            !id.startsWith('local_')) {
+        if (e != null && e.familyId == familyId && !remoteExpenseIds.contains(id) && !id.startsWith('local_')) {
           expenseDeletions.add(id);
         }
       }
@@ -1024,166 +774,8 @@ class SyncService {
         _ref.read(familyProvider.notifier).loadFamily();
         _ref.read(expenseProvider.notifier).loadExpenses();
         _ref.read(budgetProvider.notifier).loadBudget();
-        _ref.read(paymentAccountsProvider.notifier).loadAccounts();
       } catch (_) {}
     });
-  }
-
-  Future<void> _pullPersonalExpenses({
-    required String userId,
-    bool forceFullSync = false,
-  }) async {
-    try {
-      final cursorKey = 'last_personal_sync_timestamp_$userId';
-      final lastSyncMeta = forceFullSync ? null : HiveService.syncMetadata.get(cursorKey);
-      final sinceCursor = lastSyncMeta?.value.subtract(const Duration(seconds: 5));
-
-      List<Map<String, dynamic>> rows;
-      bool isIncremental = false;
-      if (sinceCursor != null) {
-        final sinceIso = sinceCursor.toUtc().toIso8601String();
-        rows = await fetchAllPaginated<Map<String, dynamic>>(
-          pageSize: _expensePageSize,
-          fetchPage: (from, to) async {
-            final res = await _client
-                .from('expenses')
-                .select()
-                .eq('created_by', userId)
-                .eq('scope', 'personal')
-                .gte('updated_at', sinceIso)
-                .order('updated_at', ascending: false)
-                .range(from, to);
-            return List<Map<String, dynamic>>.from(res);
-          },
-        );
-        isIncremental = true;
-      } else {
-        rows = await fetchAllPaginated<Map<String, dynamic>>(
-          pageSize: _expensePageSize,
-          fetchPage: (from, to) async {
-            final res = await _client
-                .from('expenses')
-                .select()
-                .eq('created_by', userId)
-                .eq('scope', 'personal')
-                .order('expense_date', ascending: false)
-                .range(from, to);
-            return List<Map<String, dynamic>>.from(res);
-          },
-        );
-      }
-
-      final remoteIds = rows.map((e) => e['id'] as String).toSet();
-      final Map<String, ExpenseModel> updates = {};
-      final displayName = HiveService.profiles.get(userId)?.displayName ??
-          _client.auth.currentUser?.userMetadata?['display_name'] as String? ??
-          'Me';
-
-      for (final e in rows) {
-        final hasPending = HiveService.pendingOperations.values.any(
-          (op) => op.type == 'UPDATE_EXPENSE' && op.payload['id'] == e['id'],
-        );
-        if (!hasPending) {
-          updates[e['id'] as String] = _expenseModelFromRecord(
-            e,
-            createdByName: displayName,
-          );
-        }
-      }
-      if (updates.isNotEmpty) {
-        await HiveService.expenses.putAll(updates);
-      }
-
-      if (!isIncremental) {
-        final deletions = <String>[];
-        for (final key in HiveService.expenses.keys.cast<String>()) {
-          final e = HiveService.expenses.get(key);
-          if (e != null &&
-              e.createdBy == userId &&
-              e.scope == ExpenseScope.personal &&
-              !remoteIds.contains(key) &&
-              !key.startsWith('local_')) {
-            deletions.add(key);
-          }
-        }
-        if (deletions.isNotEmpty) {
-          await HiveService.expenses.deleteAll(deletions);
-        }
-      }
-
-      await HiveService.syncMetadata.put(
-        cursorKey,
-        SyncMetadataModel(key: cursorKey, value: DateTime.now()),
-      );
-    } catch (e) {
-      debugPrint('SyncService: Personal expenses pull skipped/notice: $e');
-    }
-  }
-
-  Future<void> _pullPaymentAccounts({
-    required String userId,
-    String? familyId,
-  }) async {
-    try {
-      final rows = <Map<String, dynamic>>[];
-      final personalRows = await _client
-          .from('payment_accounts')
-          .select()
-          .eq('user_id', userId)
-          .eq('scope', 'personal');
-      rows.addAll(List<Map<String, dynamic>>.from(personalRows));
-
-      if (familyId != null && familyId.isNotEmpty) {
-        final familyRows = await _client
-            .from('payment_accounts')
-            .select()
-            .eq('family_id', familyId)
-            .eq('scope', 'family');
-        rows.addAll(List<Map<String, dynamic>>.from(familyRows));
-      }
-
-      final remoteIds = rows.map((r) => r['id'] as String).toSet();
-      final updates = <String, PaymentAccountModel>{};
-      for (final row in rows) {
-        final id = row['id'] as String;
-        final hasPending = HiveService.pendingOperations.values.any(
-          (op) => op.type == 'UPDATE_PAYMENT_ACCOUNT' && op.payload['id'] == id,
-        );
-        if (!hasPending) {
-          updates[id] = PaymentAccountModel(
-            id: id,
-            userId: row['user_id'] as String,
-            familyId: row['family_id'] as String?,
-            scope: (row['scope'] as String?) ?? 'personal',
-            name: row['name'] as String,
-            accountType: (row['account_type'] as String?) ?? 'bank',
-            institution: row['institution'] as String?,
-            last4: row['last4'] as String?,
-            openingBalance: (row['opening_balance'] as num?)?.toDouble() ?? 0.0,
-            isDefault: (row['is_default'] as bool?) ?? false,
-            isArchived: (row['is_archived'] as bool?) ?? false,
-            clientMutationId: row['client_mutation_id'] as String?,
-            createdAt: DateTime.parse(row['created_at'] as String).toLocal(),
-            updatedAt: DateTime.parse(row['updated_at'] as String).toLocal(),
-          );
-        }
-      }
-      if (updates.isNotEmpty) {
-        await HiveService.paymentAccounts.putAll(updates);
-      }
-
-      final deletions = <String>[];
-      for (final id in HiveService.paymentAccounts.keys.cast<String>()) {
-        if (!id.startsWith('local_') && !remoteIds.contains(id)) {
-          deletions.add(id);
-        }
-      }
-      if (deletions.isNotEmpty) {
-        await HiveService.paymentAccounts.deleteAll(deletions);
-      }
-    } catch (e) {
-      debugPrint('SyncService: Payment accounts pull skipped/notice: $e');
-    }
   }
 
   Future<void> mergeLocalDataToCloud(String newUserId) async {

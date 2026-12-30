@@ -167,22 +167,22 @@ class _HomeSpendingCalendarCardState extends State<HomeSpendingCalendarCard> {
 
   /// Compact currency label for narrow calendar cells (e.g., ₹29.6k, ₹1,368).
   String _formatCellAmount(double amount) {
-    final symbol = widget.currencyFormat.currencySymbol;
-    if (symbol == '₹' && amount >= 100000) {
+    if (amount >= 100000) {
       final lakhs = amount / 100000;
-      return '$symbol${lakhs.toStringAsFixed(1)}L';
+      return '₹${lakhs.toStringAsFixed(1)}L';
     }
     if (amount >= 10000) {
       final thousands = amount / 1000;
-      return '$symbol${thousands.toStringAsFixed(1)}k';
+      return '₹${thousands.toStringAsFixed(1)}k';
     }
     if (amount % 1 == 0) {
-      return CurrencyFormatter.numberFormat(
-        symbol: symbol,
+      return NumberFormat.currency(
+        locale: 'en_IN',
+        symbol: '₹',
         decimalDigits: 0,
       ).format(amount);
     }
-    return '$symbol${amount.toStringAsFixed(0)}';
+    return '₹${amount.toStringAsFixed(0)}';
   }
 
   void _onDayTapped(int day) {
