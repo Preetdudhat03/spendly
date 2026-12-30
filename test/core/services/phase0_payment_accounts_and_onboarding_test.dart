@@ -9,6 +9,7 @@ import 'package:spendly/core/repositories/expense_repository.dart';
 import 'package:spendly/core/repositories/payment_account_repository.dart';
 import 'package:spendly/core/services/db_provider.dart';
 import 'package:spendly/core/services/hive_service.dart';
+import 'package:spendly/core/services/mock_db_service.dart';
 import 'package:spendly/core/theme/app_theme.dart';
 import 'package:spendly/core/utils/currency_formatter.dart';
 import 'package:spendly/core/utils/schema_validator.dart';
@@ -151,7 +152,19 @@ void main() {
       final prefs = await SharedPreferences.getInstance();
 
       final container = ProviderContainer(
-        overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          authProvider.overrideWith(
+            (ref) => AuthNotifier(MockDbService(prefs), ref)
+              ..state = AuthState(
+                status: AuthStatus.authenticated,
+                isLoading: false,
+                isInitializing: false,
+                userId: 'user-solo',
+                displayName: 'Solo',
+              ),
+          ),
+        ],
       );
       addTearDown(container.dispose);
 
