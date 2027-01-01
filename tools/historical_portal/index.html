@@ -1346,8 +1346,12 @@ ORDER BY tablename;</pre>
         const totalMembers = Object.values(state.membersByFamily).reduce((acc, arr) => acc + arr.length, 0);
 
         if (data.rlsWarning) {
-          setConnectionPill("warn", "0 Families Found");
-          showBanner("warning", "No Families Returned", data.rlsWarning);
+          setConnectionPill(data.rlsBlocked ? "err" : "warn", data.rlsBlocked ? "RLS Active (Run Step 1 SQL)" : "0 Families Found");
+          showBanner(
+            data.rlsBlocked ? "danger" : "warning",
+            data.rlsBlocked ? "RLS is still enabled — Members cannot load yet" : "No Families Returned",
+            data.rlsWarning
+          );
         } else {
           setConnectionPill("ok", `Connected • ${state.families.length} Families, ${totalMembers} Members`);
         }

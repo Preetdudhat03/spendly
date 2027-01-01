@@ -370,18 +370,30 @@ def fetch_families_and_members(supabase_url: str, api_key: str) -> dict[str, Any
             }
         )
 
-    # Probe expenses table SELECT + RLS awareness
+    # Detect silent RLS filtering (Supabase returns 200 [] when RLS hides all rows from anon)
+    total_members = sum(len(v) for v in members_by_family.values())
     rls_warning = None
+    rls_blocked = False
     if len(families_list) == 0:
+        rls_blocked = True
         rls_warning = (
-            "0 families returned. If you know families exist in Supabase, "
-            "make sure you ran Step 1 of rls_temporary_toggle.sql to temporarily disable RLS."
+            "0 families returned (RLS is likely enabled). "
+            "Run Step 1 of rls_temporary_toggle.sql in Supabase SQL Editor to temporarily disable RLS, "
+            "then click Refresh Data."
+        )
+    elif total_members == 0:
+        rls_blocked = True
+        rls_warning = (
+            f"Loaded {len(families_list)} family(s), but 0 family members were returned because RLS is still enabled "
+            "on public.family_members (and public.expenses). Run Step 1 of rls_temporary_toggle.sql in Supabase SQL Editor "
+            "to temporarily disable RLS without deleting policies, then click Refresh Data."
         )
 
     return {
         "ok": True,
         "families": families_list,
         "membersByFamily": members_by_family,
+        "rlsBlocked": rls_blocked,
         "rlsWarning": rls_warning,
         "profileCount": len(profiles_by_id),
     }
