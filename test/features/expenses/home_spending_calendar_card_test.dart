@@ -255,17 +255,24 @@ void main() {
 
       expect(find.byType(DrillDownSheet), findsOneWidget);
       expect(find.text('Friday, 6 November 2026'), findsOneWidget);
+      expect(find.text('Add Expense'), findsOneWidget);
 
       // Scroll down inside DrillDownSheet to reveal the transaction list
+      final sheetScrollable = find.descendant(
+        of: find.byType(DrillDownSheet),
+        matching: find.byType(Scrollable),
+      ).first;
       await tester.scrollUntilVisible(
         find.text('Family Lunch'),
         200,
-        scrollable: find.descendant(
-          of: find.byType(DrillDownSheet),
-          matching: find.byType(Scrollable),
-        ).first,
+        scrollable: sheetScrollable,
       );
       expect(find.text('Family Lunch'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Snacks'),
+        200,
+        scrollable: sheetScrollable,
+      );
       expect(find.text('Snacks'), findsOneWidget);
     });
 
