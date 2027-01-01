@@ -412,7 +412,7 @@ class _BulkAddExpenseSheetState extends ConsumerState<BulkAddExpenseSheet> {
             child: ListView.separated(
               padding: EdgeInsets.fromLTRB(20, 4, 20, 16 + bottomInset),
               itemCount: _rows.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 12),
+              separatorBuilder: (_, _) => const SizedBox(height: 12),
               itemBuilder: (context, index) {
                 final row = _rows[index];
                 return Container(
