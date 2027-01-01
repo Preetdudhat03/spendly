@@ -57,7 +57,7 @@ void main() {
       await tester.pumpWidget(
         wrap(
           const OtpVerificationScreen(
-            email: 'dudhatpreet@gmail.com',
+            email: 'alex.smith@example.com',
             mode: OtpVerificationMode.login,
           ),
           mode: mode,
@@ -70,7 +70,7 @@ void main() {
         find.text("We've sent a verification code to your email address."),
         findsOneWidget,
       );
-      expect(find.text('du*****@gmail.com'), findsOneWidget);
+      expect(find.text('al*****@example.com'), findsOneWidget);
       expect(find.byType(TextField), findsNWidgets(6));
       expect(find.text('VERIFY OTP'), findsOneWidget);
       expect(find.text('Change Email'), findsOneWidget);

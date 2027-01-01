@@ -215,7 +215,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   // 0. BULK ADD SHORTCUT BAR
-                  Align(
+                  /*Align(
                     alignment: Alignment.centerRight,
                     child: OutlinedButton.icon(
                       onPressed: expenseState.isLoading
@@ -237,7 +237,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 10),*/
 
                   // 1. AMOUNT INPUT HERO CARD
                   Container(

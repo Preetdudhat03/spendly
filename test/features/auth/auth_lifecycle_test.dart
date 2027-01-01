@@ -44,8 +44,8 @@ void main() {
 
   group('AuthConstants.maskEmail', () {
     test('masks standard and short emails safely', () {
-      expect(AuthConstants.maskEmail('dudhatpreet@gmail.com'), 'du*****@gmail.com');
-      expect(AuthConstants.maskEmail('ab@gmail.com'), 'a***@gmail.com');
+      expect(AuthConstants.maskEmail('alex.smith@example.com'), 'al*****@example.com');
+      expect(AuthConstants.maskEmail('ab@example.com'), 'a***@example.com');
     });
   });
 

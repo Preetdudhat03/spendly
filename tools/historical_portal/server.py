@@ -59,30 +59,29 @@ VALID_PAYMENT_METHODS = {
 
 
 def load_default_supabase_config() -> tuple[str, str]:
-    """Load SUPABASE_URL and SUPABASE_ANON_KEY from .env, config.dart, or .env.example."""
+    """Load SUPABASE_URL and SUPABASE_ANON_KEY from .env or lib/core/constants/config.dart."""
     url = ""
     anon_key = ""
 
-    # 1. Check .env and .env.example
-    for env_name in (".env", ".env.example"):
-        env_path = REPO_ROOT / env_name
-        if env_path.is_file():
-            try:
-                for line in env_path.read_text(encoding="utf-8").splitlines():
-                    line = line.strip()
-                    if not line or line.startswith("#") or "=" not in line:
-                        continue
-                    k, v = line.split("=", 1)
-                    k = k.strip()
-                    v = v.strip().strip('"').strip("'")
-                    if k == "SUPABASE_URL" and v and not url:
-                        url = v
-                    elif k == "SUPABASE_ANON_KEY" and v and not anon_key:
-                        anon_key = v
-            except OSError:
-                pass
-        if url and anon_key:
-            return url.rstrip("/"), anon_key
+    # 1. Check .env
+    env_path = REPO_ROOT / ".env"
+    if env_path.is_file():
+        try:
+            for line in env_path.read_text(encoding="utf-8").splitlines():
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                k, v = line.split("=", 1)
+                k = k.strip()
+                v = v.strip().strip('"').strip("'")
+                if k == "SUPABASE_URL" and v and not url:
+                    url = v
+                elif k == "SUPABASE_ANON_KEY" and v and not anon_key:
+                    anon_key = v
+        except OSError:
+            pass
+    if url and anon_key:
+        return url.rstrip("/"), anon_key
 
     # 2. Check lib/core/constants/config.dart
     config_dart = REPO_ROOT / "lib" / "core" / "constants" / "config.dart"

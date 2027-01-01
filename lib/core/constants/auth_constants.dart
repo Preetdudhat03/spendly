@@ -10,7 +10,7 @@ class AuthConstants {
   static const int resendCooldownSeconds = 60;
 
   /// Masks an email address for safe display on OTP and verification screens.
-  /// Example: `dudhatpreet@gmail.com` -> `du*****@gmail.com`
+  /// Example: `alex.smith@example.com` -> `al*****@example.com`
   static String maskEmail(String email) {
     final trimmed = email.trim();
     final atIndex = trimmed.indexOf('@');

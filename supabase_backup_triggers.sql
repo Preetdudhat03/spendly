@@ -1,4 +1,4 @@
--- SQL Script to create backup tables and synchronization triggers for Spendly.
+    -- SQL Script to create backup tables and synchronization triggers for Spendly.
 -- Run this in your Supabase SQL Editor.
 
 -- 1. Create Backup Tables with exact same structures
