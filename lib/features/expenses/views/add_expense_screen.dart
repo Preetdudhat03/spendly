@@ -14,6 +14,7 @@ import 'package:spendly/core/widgets/spendly_toast.dart';
 final selectedCategoryProvider = StateProvider<String?>((ref) => null);
 final prefilledAmountProvider = StateProvider<double?>((ref) => null);
 final prefilledDescriptionProvider = StateProvider<String?>((ref) => null);
+final prefilledDateProvider = StateProvider<DateTime?>((ref) => null);
 
 class AddExpenseScreen extends ConsumerStatefulWidget {
   const AddExpenseScreen({super.key});
@@ -49,13 +50,25 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
     {'name': 'Others', 'iconPath': 'assets/category/others.svg'},
   ];
 
+  DateTime _clampExpenseDate(DateTime date) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final minDay = DateTime(2020, 1, 1);
+    final day = DateTime(date.year, date.month, date.day);
+    if (day.isBefore(minDay)) return minDay;
+    if (day.isAfter(today)) return today;
+    return day;
+  }
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       final quickCategory = ref.read(selectedCategoryProvider);
       final quickAmount = ref.read(prefilledAmountProvider);
       final quickDesc = ref.read(prefilledDescriptionProvider);
+      final quickDate = ref.read(prefilledDateProvider);
 
       setState(() {
         if (quickCategory != null) {
@@ -69,6 +82,10 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
         if (quickDesc != null) {
           _descriptionController.text = quickDesc;
           ref.read(prefilledDescriptionProvider.notifier).state = null;
+        }
+        if (quickDate != null) {
+          _selectedDate = _clampExpenseDate(quickDate);
+          ref.read(prefilledDateProvider.notifier).state = null;
         }
       });
     });
@@ -145,6 +162,18 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<DateTime?>(prefilledDateProvider, (previous, next) {
+      if (next != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          setState(() {
+            _selectedDate = _clampExpenseDate(next);
+          });
+          ref.read(prefilledDateProvider.notifier).state = null;
+        });
+      }
+    });
+
     final expenseState = ref.watch(expenseProvider);
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;

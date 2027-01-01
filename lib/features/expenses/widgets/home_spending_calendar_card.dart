@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:spendly/core/utils/currency_formatter.dart';
 import 'package:spendly/features/analytics/presentation/widgets/drill_down_sheet.dart';
 import 'package:spendly/features/analytics/presentation/widgets/spending_heatmap_explorer.dart';
+import 'package:spendly/features/expenses/views/add_expense_screen.dart';
 import 'package:spendly/models/expense.dart';
 
 /// Compact interactive monthly spending calendar card for the Home page.
@@ -294,7 +296,14 @@ class _HomeSpendingCalendarCardState extends State<HomeSpendingCalendarCard> {
                   child: FilledButton.icon(
                     onPressed: () {
                       Navigator.of(sheetContext).pop();
-                      context.push('/add-expense');
+                      try {
+                        ProviderScope.containerOf(context, listen: false)
+                            .read(prefilledDateProvider.notifier)
+                            .state = DateTime(date.year, date.month, date.day);
+                      } catch (_) {
+                        // Ignore when rendered without ProviderScope in tests.
+                      }
+                      context.go('/add');
                     },
                     icon: const Icon(Icons.add_rounded, size: 18),
                     label: const Text('Add Expense'),
