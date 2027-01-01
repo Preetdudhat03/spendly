@@ -14,6 +14,7 @@ class DrillDownSheet extends StatelessWidget {
   final double totalAmount;
   final List<Expense> expenses;
   final String? aiSummary;
+  final VoidCallback? onAddExpense;
 
   const DrillDownSheet({
     super.key,
@@ -24,6 +25,7 @@ class DrillDownSheet extends StatelessWidget {
     required this.totalAmount,
     required this.expenses,
     this.aiSummary,
+    this.onAddExpense,
   });
 
   static void show(
@@ -35,6 +37,7 @@ class DrillDownSheet extends StatelessWidget {
     required double totalAmount,
     required List<Expense> expenses,
     String? aiSummary,
+    VoidCallback? onAddExpense,
   }) {
     showModalBottomSheet(
       context: context,
@@ -50,6 +53,7 @@ class DrillDownSheet extends StatelessWidget {
         totalAmount: totalAmount,
         expenses: expenses,
         aiSummary: aiSummary,
+        onAddExpense: onAddExpense,
       ),
     );
   }
@@ -435,6 +439,24 @@ class DrillDownSheet extends StatelessWidget {
                   ],
                 ),
               ),
+              if (onAddExpense != null)
+                SafeArea(
+                  top: false,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        onPressed: () {
+                          Navigator.of(context).pop();
+                          onAddExpense!();
+                        },
+                        icon: const Icon(Icons.add_rounded, size: 18),
+                        label: const Text('Add Expense'),
+                      ),
+                    ),
+                  ),
+                ),
             ],
           ),
         );

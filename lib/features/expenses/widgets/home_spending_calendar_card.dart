@@ -218,7 +218,19 @@ class _HomeSpendingCalendarCardState extends State<HomeSpendingCalendarCard> {
       expenses: dayExpenses,
       aiSummary:
           '${dayExpenses.length} transaction${dayExpenses.length == 1 ? '' : 's'} logged • Highest: ${CurrencyFormatter.format(highest.amount)} ($highestLabel)',
+      onAddExpense: () => _openAddExpenseForDate(tappedDate),
     );
+  }
+
+  void _openAddExpenseForDate(DateTime date) {
+    try {
+      ProviderScope.containerOf(context, listen: false)
+          .read(prefilledDateProvider.notifier)
+          .state = DateTime(date.year, date.month, date.day);
+    } catch (_) {
+      // Ignore when rendered without ProviderScope in tests.
+    }
+    context.go('/add');
   }
 
   void _showEmptyDaySheet(DateTime date) {
@@ -296,14 +308,7 @@ class _HomeSpendingCalendarCardState extends State<HomeSpendingCalendarCard> {
                   child: FilledButton.icon(
                     onPressed: () {
                       Navigator.of(sheetContext).pop();
-                      try {
-                        ProviderScope.containerOf(context, listen: false)
-                            .read(prefilledDateProvider.notifier)
-                            .state = DateTime(date.year, date.month, date.day);
-                      } catch (_) {
-                        // Ignore when rendered without ProviderScope in tests.
-                      }
-                      context.go('/add');
+                      _openAddExpenseForDate(date);
                     },
                     icon: const Icon(Icons.add_rounded, size: 18),
                     label: const Text('Add Expense'),
