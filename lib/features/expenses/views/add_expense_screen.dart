@@ -7,6 +7,7 @@ import 'package:spendly/core/utils/schema_validator.dart';
 import 'package:spendly/core/utils/currency_formatter.dart';
 import 'package:spendly/core/widgets/capsule_top_bar.dart';
 import 'package:spendly/core/widgets/spendly_date_picker.dart';
+import 'package:spendly/features/expenses/widgets/bulk_add_expense_sheet.dart';
 import 'package:spendly/features/expenses/widgets/expense_detail_modal.dart';
 import 'package:spendly/core/widgets/spendly_toast.dart';
 
@@ -27,10 +28,12 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
   final _formKey = GlobalKey<FormState>();
   final _amountController = TextEditingController();
   final _descriptionController = TextEditingController();
+  final _amountFocusNode = FocusNode();
 
   String? _selectedCategory;
   String _paymentMethod = 'UPI';
   DateTime _selectedDate = DateTime.now();
+  bool _keepDate = false;
 
   final List<Map<String, dynamic>> _categoriesList = [
     {'name': 'Food', 'iconPath': 'assets/category/food.svg'},
@@ -148,15 +151,21 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
     _descriptionController.clear();
     setState(() {
       _selectedCategory = null;
-      _paymentMethod = 'UPI';
-      _selectedDate = DateTime.now();
+      if (!_keepDate) {
+        _paymentMethod = 'UPI';
+        _selectedDate = DateTime.now();
+      }
     });
+    if (_keepDate) {
+      _amountFocusNode.requestFocus();
+    }
   }
 
   @override
   void dispose() {
     _amountController.dispose();
     _descriptionController.dispose();
+    _amountFocusNode.dispose();
     super.dispose();
   }
 
@@ -205,6 +214,31 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  // 0. BULK ADD SHORTCUT BAR
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: OutlinedButton.icon(
+                      onPressed: expenseState.isLoading
+                          ? null
+                          : () => BulkAddExpenseSheet.show(
+                                context,
+                                initialDate: _selectedDate,
+                                categories: _categoriesList
+                                    .map((e) => e['name'] as String)
+                                    .toList(),
+                              ),
+                      icon: const Icon(Icons.playlist_add_rounded, size: 18),
+                      label: const Text('Bulk Add Multiple'),
+                      style: OutlinedButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+
                   // 1. AMOUNT INPUT HERO CARD
                   Container(
                     padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
@@ -243,6 +277,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                         const SizedBox(height: 8),
                         TextFormField(
                           controller: _amountController,
+                          focusNode: _amountFocusNode,
                           keyboardType: const TextInputType.numberWithOptions(decimal: true),
                           textAlign: TextAlign.center,
                           style: TextStyle(
@@ -574,7 +609,22 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 32),
+                  const SizedBox(height: 8),
+                  SwitchListTile.adaptive(
+                    value: _keepDate,
+                    onChanged: (val) => setState(() => _keepDate = val),
+                    dense: true,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 6),
+                    title: const Text(
+                      'Keep date & payment for next entry',
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: const Text(
+                      'Great for logging multiple past expenses on the same day',
+                      style: TextStyle(fontSize: 11),
+                    ),
+                  ),
+                  const SizedBox(height: 24),
 
                   // 6. SAVE EXPENSE BUTTON
                   ElevatedButton(
