@@ -610,7 +610,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  SwitchListTile.adaptive(
+                  /*SwitchListTile.adaptive(
                     value: _keepDate,
                     onChanged: (val) => setState(() => _keepDate = val),
                     dense: true,
@@ -624,7 +624,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                       style: TextStyle(fontSize: 11),
                     ),
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 24),*/
 
                   // 6. SAVE EXPENSE BUTTON
                   ElevatedButton(
