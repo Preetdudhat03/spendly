@@ -1,0 +1,1833 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Spendly — Historical Expense Entry Portal (Windows)</title>
+  <style>
+    :root {
+      --bg: #f4f6fb;
+      --surface: #ffffff;
+      --surface-2: #f8fafc;
+      --border: #dce3ee;
+      --border-strong: #c2cde0;
+      --text: #101828;
+      --text-muted: #5b677d;
+      --primary: #4f46e5;
+      --primary-hover: #4338ca;
+      --primary-soft: #eef2ff;
+      --success: #0f9d58;
+      --success-soft: #e8f7ef;
+      --warning: #d97706;
+      --warning-soft: #fef3c7;
+      --danger: #dc2626;
+      --danger-soft: #fee2e2;
+      --radius: 12px;
+      --shadow: 0 4px 18px rgba(16, 24, 40, 0.06);
+      --font: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+      --mono: "Cascadia Code", Consolas, "Courier New", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: var(--font);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 14px;
+      line-height: 1.45;
+    }
+
+    .app-shell {
+      max-width: 1480px;
+      margin: 0 auto;
+      padding: 18px 20px 96px;
+    }
+
+    /* Header */
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 18px;
+      box-shadow: var(--shadow);
+      margin-bottom: 14px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-badge {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #4f46e5, #0ea5e9);
+      color: #fff;
+      font-weight: 800;
+      font-size: 18px;
+      display: grid;
+      place-items: center;
+      letter-spacing: -0.5px;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+    }
+
+    .brand p {
+      margin: 2px 0 0;
+      color: var(--text-muted);
+      font-size: 12.5px;
+    }
+
+    .topbar-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* Status pill & banners */
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 600;
+      border: 1px solid transparent;
+    }
+
+    .pill-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .pill.ok {
+      background: var(--success-soft);
+      color: var(--success);
+      border-color: #b7ebc9;
+    }
+
+    .pill.warn {
+      background: var(--warning-soft);
+      color: var(--warning);
+      border-color: #fde68a;
+    }
+
+    .pill.err {
+      background: var(--danger-soft);
+      color: var(--danger);
+      border-color: #fecaca;
+    }
+
+    .alert-banner {
+      display: none;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 13px 16px;
+      border-radius: var(--radius);
+      margin-bottom: 14px;
+      border: 1px solid;
+    }
+
+    .alert-banner.visible {
+      display: flex;
+    }
+
+    .alert-banner.danger {
+      background: var(--danger-soft);
+      border-color: #fca5a5;
+      color: #7f1d1d;
+    }
+
+    .alert-banner.warning {
+      background: var(--warning-soft);
+      border-color: #fcd34d;
+      color: #78350f;
+    }
+
+    .alert-banner.success {
+      background: var(--success-soft);
+      border-color: #86efac;
+      color: #14532d;
+    }
+
+    /* Buttons */
+    button {
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--text);
+      padding: 8px 13px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 0.12s, border-color 0.12s, transform 0.05s;
+    }
+
+    button:hover:not(:disabled) {
+      background: var(--surface-2);
+      border-color: #9aa9c4;
+    }
+
+    button:active:not(:disabled) {
+      transform: translateY(1px);
+    }
+
+    button:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    button.primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+
+    button.primary:hover:not(:disabled) {
+      background: var(--primary-hover);
+      border-color: var(--primary-hover);
+    }
+
+    button.success {
+      background: var(--success);
+      border-color: var(--success);
+      color: #fff;
+    }
+
+    button.danger-outline {
+      color: var(--danger);
+      border-color: #fecaca;
+      background: #fff;
+    }
+
+    button.danger-outline:hover:not(:disabled) {
+      background: var(--danger-soft);
+    }
+
+    button.sm {
+      padding: 5px 9px;
+      font-size: 12px;
+      border-radius: 6px;
+    }
+
+    /* Panels & Tabs */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      margin-bottom: 14px;
+    }
+
+    .card-header {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .card-body {
+      padding: 14px 16px;
+    }
+
+    .tabs {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 14px;
+    }
+
+    .tab-btn {
+      padding: 9px 16px;
+      border-radius: 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+    }
+
+    .tab-btn.active {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+
+    /* Inputs */
+    input, select, textarea {
+      font-family: inherit;
+      font-size: 13px;
+      color: var(--text);
+      background: #fff;
+      border: 1px solid var(--border-strong);
+      border-radius: 7px;
+      padding: 7px 9px;
+      width: 100%;
+      transition: border-color 0.12s, box-shadow 0.12s;
+    }
+
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.14);
+    }
+
+    input:disabled, select:disabled {
+      background: #f1f5f9;
+      color: #64748b;
+    }
+
+    /* Defaults Grid */
+    .defaults-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+      align-items: end;
+    }
+
+    .field-group label {
+      display: block;
+      font-size: 11.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      color: var(--text-muted);
+      margin-bottom: 5px;
+    }
+
+    .inline-apply {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .options-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px dashed var(--border);
+    }
+
+    .checkbox-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 13px;
+      color: var(--text);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .checkbox-label input[type="checkbox"] {
+      width: 16px;
+      height: 16px;
+      margin: 0;
+      accent-color: var(--primary);
+    }
+
+    /* Bulk Grid Table */
+    .table-wrap {
+      overflow-x: auto;
+    }
+
+    table.grid-table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 1120px;
+    }
+
+    table.grid-table th {
+      text-align: left;
+      font-size: 11.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      color: var(--text-muted);
+      background: var(--surface-2);
+      padding: 10px 8px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    table.grid-table td {
+      padding: 7px 6px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+
+    table.grid-table tr.row-saved {
+      background: #f0fdf4;
+    }
+
+    table.grid-table tr.row-error {
+      background: #fff5f5;
+    }
+
+    .row-num-cell {
+      width: 64px;
+      text-align: center;
+      padding-top: 12px !important;
+      font-weight: 700;
+      color: var(--text-muted);
+      font-size: 12px;
+    }
+
+    .status-tag {
+      display: inline-block;
+      margin-top: 3px;
+      padding: 1px 6px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 700;
+    }
+
+    .status-tag.saved {
+      background: var(--success-soft);
+      color: var(--success);
+    }
+
+    .status-tag.error {
+      background: var(--danger-soft);
+      color: var(--danger);
+    }
+
+    .cell-invalid {
+      border-color: var(--danger) !important;
+      background: #fffafa !important;
+    }
+
+    .row-error-text {
+      color: var(--danger);
+      font-size: 11.5px;
+      margin-top: 4px;
+      font-weight: 600;
+    }
+
+    .actions-cell {
+      white-space: nowrap;
+      width: 82px;
+      padding-top: 8px !important;
+    }
+
+    /* Sticky Footer Bar */
+    .footer-bar {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(8px);
+      border-top: 1px solid var(--border);
+      padding: 12px 24px;
+      z-index: 50;
+      box-shadow: 0 -4px 18px rgba(16, 24, 40, 0.07);
+    }
+
+    .footer-inner {
+      max-width: 1440px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .stats-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 18px;
+      align-items: center;
+    }
+
+    .stat-item {
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    .stat-item strong {
+      color: var(--text);
+      font-size: 15px;
+    }
+
+    /* Modals */
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.52);
+      z-index: 100;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal {
+      background: var(--surface);
+      border-radius: 14px;
+      max-width: 780px;
+      width: 100%;
+      max-height: 90vh;
+      overflow-y: auto;
+      box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25);
+      border: 1px solid var(--border);
+    }
+
+    .modal-header {
+      padding: 15px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .modal-header h2 {
+      margin: 0;
+      font-size: 16.5px;
+    }
+
+    .modal-body {
+      padding: 16px 18px;
+    }
+
+    pre.sql-box {
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 12px 14px;
+      border-radius: 8px;
+      font-family: var(--mono);
+      font-size: 12px;
+      overflow-x: auto;
+      margin: 8px 0 14px;
+      line-height: 1.5;
+    }
+
+    .collapsible {
+      display: none;
+    }
+
+    .collapsible.open {
+      display: block;
+    }
+
+    .muted {
+      color: var(--text-muted);
+      font-size: 12.5px;
+    }
+
+    .toast {
+      position: fixed;
+      top: 18px;
+      right: 18px;
+      z-index: 200;
+      background: #101828;
+      color: #fff;
+      padding: 11px 16px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+      display: none;
+      max-width: 460px;
+    }
+
+    .toast.show {
+      display: block;
+    }
+  </style>
+</head>
+<body>
+  <div id="toast" class="toast"></div>
+
+  <div class="app-shell">
+    <!-- Top Header -->
+    <div class="topbar">
+      <div class="brand">
+        <div class="brand-badge">S</div>
+        <div>
+          <h1>Spendly Historical Expense Portal</h1>
+          <p>Windows Bulk Entry • Select Family &amp; Member via dropdown and save all historical expenses in one go</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <span id="connPill" class="pill warn">
+          <span class="pill-dot"></span>
+          <span id="connPillText">Connecting...</span>
+        </span>
+        <button type="button" id="btnRefresh" title="Reload families and members from Supabase">
+          ↻ Refresh Data
+        </button>
+        <button type="button" id="btnRlsGuide">
+          🔒 RLS Toggle SQL
+        </button>
+        <button type="button" id="btnConnSettings">
+          ⚙ Connection
+        </button>
+      </div>
+    </div>
+
+    <!-- Alert Banner -->
+    <div id="alertBanner" class="alert-banner danger">
+      <div>
+        <strong id="alertTitle">Attention</strong>
+        <div id="alertMessage" style="margin-top: 3px;"></div>
+      </div>
+      <div style="display:flex; gap:8px; flex-shrink:0;">
+        <button type="button" class="sm" id="btnOpenRlsFromBanner">View RLS SQL</button>
+        <button type="button" class="sm" id="btnDismissAlert">Dismiss</button>
+      </div>
+    </div>
+
+    <!-- Collapsible Connection Settings -->
+    <div id="connSettingsCard" class="card collapsible">
+      <div class="card-header">
+        <strong>Supabase Connection Settings (Session Only)</strong>
+        <span class="muted">Auto-loaded from your project config. Override only if needed (e.g. Service Role Key).</span>
+      </div>
+      <div class="card-body">
+        <div class="defaults-grid">
+          <div class="field-group">
+            <label for="inputSupaUrl">Supabase URL</label>
+            <input type="text" id="inputSupaUrl" placeholder="https://xxxx.supabase.co" />
+          </div>
+          <div class="field-group">
+            <label for="inputApiKey">API Key Override (Optional Anon or Service Role Key)</label>
+            <input type="password" id="inputApiKey" placeholder="Leave blank to use default project key" />
+          </div>
+          <div style="display:flex; gap:8px;">
+            <button type="button" class="primary" id="btnApplyConn">Save &amp; Reconnect</button>
+            <button type="button" id="btnResetConn">Use Project Default</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <div class="tabs">
+      <button type="button" class="tab-btn active" data-tab="bulk">📋 Bulk Expense Entry</button>
+      <button type="button" class="tab-btn" data-tab="recent">🧾 Verify Saved Expenses (DB)</button>
+    </div>
+
+    <!-- TAB 1: BULK ENTRY -->
+    <div id="tab-bulk">
+      <!-- Quick Defaults Card -->
+      <div class="card">
+        <div class="card-header">
+          <strong>Quick Defaults &amp; Batch Fill</strong>
+          <span class="muted">Set defaults once and apply across rows to enter historical data faster</span>
+        </div>
+        <div class="card-body">
+          <div class="defaults-grid">
+            <div class="field-group">
+              <label for="defaultFamily">Default Family</label>
+              <div class="inline-apply">
+                <select id="defaultFamily"></select>
+                <button type="button" class="sm" id="btnApplyFamilyAll" title="Apply this family to all unsaved rows">Apply All</button>
+              </div>
+            </div>
+
+            <div class="field-group">
+              <label for="defaultMember">Default Member</label>
+              <div class="inline-apply">
+                <select id="defaultMember"></select>
+                <button type="button" class="sm" id="btnApplyMemberAll" title="Apply family + member to all unsaved rows">Apply All</button>
+              </div>
+            </div>
+
+            <div class="field-group">
+              <label for="defaultDate">Default Date</label>
+              <div class="inline-apply">
+                <input type="date" id="defaultDate" />
+                <button type="button" class="sm" id="btnApplyDateAll" title="Apply this date to all unsaved rows">Apply All</button>
+              </div>
+            </div>
+
+            <div class="field-group">
+              <label for="defaultPayment">Default Payment Method</label>
+              <div class="inline-apply">
+                <select id="defaultPayment"></select>
+                <button type="button" class="sm" id="btnApplyPaymentAll" title="Apply payment method to all unsaved rows">Apply All</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="options-row">
+            <div style="display:flex; flex-wrap:wrap; gap:16px; align-items:center;">
+              <label class="checkbox-label">
+                <input type="checkbox" id="chkAllowPre2020" />
+                Allow dates before 2020
+              </label>
+              <label class="checkbox-label">
+                <input type="checkbox" id="chkBlankDesc" />
+                Auto-fill blank description with Category
+              </label>
+            </div>
+
+            <div style="display:flex; flex-wrap:wrap; gap:8px;">
+              <button type="button" class="sm" id="btnAdd1">+ Add Row</button>
+              <button type="button" class="sm" id="btnAdd5">+5 Rows</button>
+              <button type="button" class="sm" id="btnAdd10">+10 Rows</button>
+              <button type="button" class="sm" id="btnOpenCsvModal">📥 Paste / Import CSV</button>
+              <button type="button" class="sm" id="btnRemoveSaved">✓ Clear Saved Rows</button>
+              <button type="button" class="sm danger-outline" id="btnClearUnsaved">🗑 Clear Unsaved</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bulk Table Card -->
+      <div class="card">
+        <div class="card-header">
+          <strong>Expenses Grid</strong>
+          <span class="muted">Tip: Press <b>Ctrl + Enter</b> anywhere to add a new row • Duplicate (⧉) copies Family, Member, Category, Date &amp; Payment</span>
+        </div>
+        <div class="table-wrap">
+          <table class="grid-table">
+            <thead>
+              <tr>
+                <th style="text-align:center; width:64px;">#</th>
+                <th style="min-width:190px;">Family *</th>
+                <th style="min-width:195px;">Member *</th>
+                <th style="width:125px;">Amount (₹) *</th>
+                <th style="width:150px;">Category *</th>
+                <th style="min-width:210px;">Description *</th>
+                <th style="width:145px;">Date *</th>
+                <th style="width:125px;">Payment</th>
+                <th style="width:82px; text-align:center;">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="gridBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 2: VERIFY RECENT DB EXPENSES -->
+    <div id="tab-recent" style="display:none;">
+      <div class="card">
+        <div class="card-header">
+          <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+            <strong>Recent Expenses in Supabase</strong>
+            <select id="recentFamilyFilter" style="width:240px;"></select>
+            <button type="button" class="sm primary" id="btnLoadRecent">Load Expenses</button>
+          </div>
+          <span id="recentCountLabel" class="muted">0 rows</span>
+        </div>
+        <div class="table-wrap">
+          <table class="grid-table" style="min-width:960px;">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Family</th>
+                <th>Member</th>
+                <th>Category</th>
+                <th>Description</th>
+                <th>Payment</th>
+                <th style="text-align:right;">Amount (₹)</th>
+                <th style="text-align:center;">Delete</th>
+              </tr>
+            </thead>
+            <tbody id="recentBody">
+              <tr>
+                <td colspan="8" style="text-align:center; padding:24px; color:var(--text-muted);">
+                  Click "Load Expenses" to view recent records from Supabase.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sticky Footer -->
+  <div class="footer-bar">
+    <div class="footer-inner">
+      <div class="stats-strip">
+        <div class="stat-item">Ready / Unsaved Rows: <strong id="statPending">0</strong></div>
+        <div class="stat-item">Total Unsaved Amount: <strong id="statTotal">₹0.00</strong></div>
+        <div class="stat-item">Saved This Session: <strong id="statSaved" style="color:var(--success);">0</strong></div>
+      </div>
+      <div style="display:flex; gap:10px; align-items:center;">
+        <button type="button" id="btnValidateOnly">✓ Validate Rows</button>
+        <button type="button" class="primary" id="btnSubmitAll">
+          💾 Save All Expenses in One Go
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- RLS Guide Modal -->
+  <div id="rlsModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-header">
+        <h2>Temporary RLS Toggle (Disable Without Deleting Policies)</h2>
+        <button type="button" class="sm" id="btnCloseRlsModal">✕ Close</button>
+      </div>
+      <div class="modal-body">
+        <p style="margin-top:0;">
+          PostgreSQL <code>DISABLE ROW LEVEL SECURITY</code> only pauses RLS temporarily —
+          <strong>all your existing RLS policies remain saved and intact</strong>. Run Step 1 in your
+          <b>Supabase Dashboard → SQL Editor</b> before bulk entry, and run Step 2 right after you finish.
+        </p>
+
+        <strong>Step 1 — Temporarily Disable RLS (Before entering historical data):</strong>
+        <pre id="sqlDisableBlock" class="sql-box">ALTER TABLE IF EXISTS public.families DISABLE ROW LEVEL SECURITY;
+ALTER TABLE IF EXISTS public.family_members DISABLE ROW LEVEL SECURITY;
+ALTER TABLE IF EXISTS public.profiles DISABLE ROW LEVEL SECURITY;
+ALTER TABLE IF EXISTS public.expenses DISABLE ROW LEVEL SECURITY;
+ALTER TABLE IF EXISTS public.users DISABLE ROW LEVEL SECURITY;</pre>
+        <button type="button" class="sm primary" data-copy="sqlDisableBlock">📋 Copy Disable SQL</button>
+
+        <hr style="border:none; border-top:1px solid var(--border); margin:16px 0;" />
+
+        <strong>Step 2 — Re-enable RLS (Immediately after finishing):</strong>
+        <pre id="sqlEnableBlock" class="sql-box">ALTER TABLE IF EXISTS public.families ENABLE ROW LEVEL SECURITY;
+ALTER TABLE IF EXISTS public.family_members ENABLE ROW LEVEL SECURITY;
+ALTER TABLE IF EXISTS public.profiles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE IF EXISTS public.expenses ENABLE ROW LEVEL SECURITY;
+ALTER TABLE IF EXISTS public.users ENABLE ROW LEVEL SECURITY;</pre>
+        <button type="button" class="sm success" data-copy="sqlEnableBlock">📋 Copy Re-enable SQL</button>
+
+        <hr style="border:none; border-top:1px solid var(--border); margin:16px 0;" />
+
+        <strong>Step 3 (Optional) — Verify RLS Status:</strong>
+        <pre id="sqlCheckBlock" class="sql-box">SELECT tablename, rowsecurity AS rls_enabled
+FROM pg_tables
+WHERE schemaname = 'public'
+  AND tablename IN ('families', 'family_members', 'profiles', 'expenses', 'users')
+ORDER BY tablename;</pre>
+        <button type="button" class="sm" data-copy="sqlCheckBlock">📋 Copy Check SQL</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CSV Paste / Import Modal -->
+  <div id="csvModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-header">
+        <h2>Paste Rows from Excel / CSV</h2>
+        <button type="button" class="sm" id="btnCloseCsvModal">✕ Close</button>
+      </div>
+      <div class="modal-body">
+        <p class="muted" style="margin-top:0;">
+          Paste comma-separated or tab-separated (copied directly from Excel) rows. Supported formats:<br/>
+          <b>6 columns:</b> <code>Family, Member, Amount, Category, Description, Date (YYYY-MM-DD)</code><br/>
+          <b>4 columns (uses Default Family &amp; Default Member):</b> <code>Amount, Category, Description, Date (YYYY-MM-DD)</code><br/>
+          Optional last column: Payment Method (<code>UPI</code>, <code>Card</code>, <code>Cash</code>, <code>Net Banking</code>).
+        </p>
+        <textarea id="csvTextarea" rows="10" placeholder="Example (tab or comma separated):&#10;My Family, Preet, 450, Food, Lunch at cafe, 2024-06-15, UPI&#10;My Family, Mom, 1200, Groceries, Weekly vegetables, 2024-06-16, Cash"></textarea>
+        <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:12px;">
+          <button type="button" id="btnCancelCsv">Cancel</button>
+          <button type="button" class="primary" id="btnImportCsv">Add Rows to Grid</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const state = {
+      supabaseUrl: "",
+      apiKeyOverride: "",
+      categories: [
+        "Food", "Groceries", "Petrol", "Recharges", "Travel",
+        "Gas", "Electricity", "Medical", "Insurances", "Rent",
+        "Shopping", "Entertainment", "Education", "College", "Others"
+      ],
+      paymentMethods: ["UPI", "Card", "Cash", "Net Banking"],
+      families: [],
+      membersByFamily: {},
+      rows: [],
+      savedSessionCount: 0,
+      isSubmitting: false,
+    };
+
+    const todayStr = () => {
+      const d = new Date();
+      const yyyy = d.getFullYear();
+      const mm = String(d.getMonth() + 1).padStart(2, "0");
+      const dd = String(d.getDate()).padStart(2, "0");
+      return `${yyyy}-${mm}-${dd}`;
+    };
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(el._timer);
+      el._timer = setTimeout(() => el.classList.remove("show"), 3600);
+    }
+
+    function showBanner(type, title, message) {
+      const banner = document.getElementById("alertBanner");
+      banner.className = `alert-banner visible ${type}`;
+      document.getElementById("alertTitle").textContent = title;
+      document.getElementById("alertMessage").textContent = message;
+    }
+
+    function hideBanner() {
+      document.getElementById("alertBanner").classList.remove("visible");
+    }
+
+    function setConnectionPill(kind, text) {
+      const pill = document.getElementById("connPill");
+      pill.className = `pill ${kind}`;
+      document.getElementById("connPillText").textContent = text;
+    }
+
+    function getCredsPayload() {
+      const payload = {};
+      if (state.supabaseUrl) payload.supabaseUrl = state.supabaseUrl;
+      if (state.apiKeyOverride) payload.apiKey = state.apiKeyOverride;
+      return payload;
+    }
+
+    async function apiPost(path, data = {}) {
+      const res = await fetch(path, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...getCredsPayload(), ...data }),
+      });
+      const json = await res.json();
+      return { status: res.status, data: json };
+    }
+
+    function getFamilyName(familyId) {
+      const fam = state.families.find((f) => f.id === familyId);
+      return fam ? fam.name : familyId;
+    }
+
+    function getMemberName(familyId, userId) {
+      const list = state.membersByFamily[familyId] || [];
+      const m = list.find((item) => item.user_id === userId);
+      if (m) return m.display_name;
+      for (const famMembers of Object.values(state.membersByFamily)) {
+        const anyM = famMembers.find((item) => item.user_id === userId);
+        if (anyM) return anyM.display_name;
+      }
+      return userId;
+    }
+
+    function createBlankRow(overrides = {}) {
+      const defFam = document.getElementById("defaultFamily").value || "";
+      const defMem = document.getElementById("defaultMember").value || "";
+      const defDate = document.getElementById("defaultDate").value || "";
+      const defPay = document.getElementById("defaultPayment").value || "UPI";
+
+      const familyId = overrides.family_id !== undefined ? overrides.family_id : defFam;
+      let createdBy = overrides.created_by !== undefined ? overrides.created_by : "";
+      if (!createdBy && familyId && familyId === defFam && defMem) {
+        createdBy = defMem;
+      }
+      if (!createdBy && familyId) {
+        const famMembers = state.membersByFamily[familyId] || [];
+        if (famMembers.length === 1) {
+          createdBy = famMembers[0].user_id;
+        }
+      }
+
+      return {
+        uid: Math.random().toString(36).slice(2),
+        family_id: familyId,
+        created_by: createdBy,
+        amount: overrides.amount ?? "",
+        category: overrides.category ?? "",
+        description: overrides.description ?? "",
+        expense_date: overrides.expense_date ?? defDate,
+        payment_method: overrides.payment_method ?? defPay,
+        status: "pending", // pending | saved | error
+        error: "",
+        invalidFields: {},
+      };
+    }
+
+    function populateDefaultsDropdowns() {
+      const defFamilySel = document.getElementById("defaultFamily");
+      const recentFamSel = document.getElementById("recentFamilyFilter");
+      const prevDefFam = defFamilySel.value;
+      const prevRecentFam = recentFamSel.value;
+
+      defFamilySel.innerHTML = `<option value="">-- Select Default Family --</option>`;
+      recentFamSel.innerHTML = `<option value="">All Families</option>`;
+
+      for (const fam of state.families) {
+        const label = `${fam.name} (${fam.family_code})`;
+        const opt1 = document.createElement("option");
+        opt1.value = fam.id;
+        opt1.textContent = label;
+        defFamilySel.appendChild(opt1);
+
+        const opt2 = document.createElement("option");
+        opt2.value = fam.id;
+        opt2.textContent = label;
+        recentFamSel.appendChild(opt2);
+      }
+
+      if (prevDefFam && state.families.some((f) => f.id === prevDefFam)) {
+        defFamilySel.value = prevDefFam;
+      } else if (state.families.length === 1) {
+        defFamilySel.value = state.families[0].id;
+      }
+
+      if (prevRecentFam && state.families.some((f) => f.id === prevRecentFam)) {
+        recentFamSel.value = prevRecentFam;
+      }
+
+      populateDefaultMembersDropdown();
+
+      const defPaySel = document.getElementById("defaultPayment");
+      if (!defPaySel.options.length) {
+        for (const pm of state.paymentMethods) {
+          const opt = document.createElement("option");
+          opt.value = pm;
+          opt.textContent = pm;
+          defPaySel.appendChild(opt);
+        }
+        defPaySel.value = "UPI";
+      }
+    }
+
+    function populateDefaultMembersDropdown() {
+      const famId = document.getElementById("defaultFamily").value;
+      const defMemberSel = document.getElementById("defaultMember");
+      const prev = defMemberSel.value;
+      defMemberSel.innerHTML = `<option value="">-- Select Default Member --</option>`;
+
+      const members = state.membersByFamily[famId] || [];
+      for (const m of members) {
+        const opt = document.createElement("option");
+        opt.value = m.user_id;
+        opt.textContent = `${m.display_name} (${m.role})`;
+        defMemberSel.appendChild(opt);
+      }
+      if (prev && members.some((m) => m.user_id === prev)) {
+        defMemberSel.value = prev;
+      } else if (members.length === 1) {
+        defMemberSel.value = members[0].user_id;
+      }
+    }
+
+    function buildFamilyOptionsHtml(selectedId) {
+      let html = `<option value="">Select Family...</option>`;
+      for (const f of state.families) {
+        const sel = f.id === selectedId ? "selected" : "";
+        html += `<option value="${escapeHtml(f.id)}" ${sel}>${escapeHtml(f.name)} (${escapeHtml(f.family_code)})</option>`;
+      }
+      return html;
+    }
+
+    function buildMemberOptionsHtml(familyId, selectedUserId) {
+      if (!familyId) {
+        return `<option value="">Select Family first</option>`;
+      }
+      const members = state.membersByFamily[familyId] || [];
+      if (!members.length) {
+        return `<option value="">No members in family</option>`;
+      }
+      let html = `<option value="">Select Member...</option>`;
+      for (const m of members) {
+        const sel = m.user_id === selectedUserId ? "selected" : "";
+        html += `<option value="${escapeHtml(m.user_id)}" ${sel}>${escapeHtml(m.display_name)} (${escapeHtml(m.role)})</option>`;
+      }
+      return html;
+    }
+
+    function buildCategoryOptionsHtml(selectedCat) {
+      let html = `<option value="">Select Category...</option>`;
+      for (const cat of state.categories) {
+        const sel = cat === selectedCat ? "selected" : "";
+        html += `<option value="${escapeHtml(cat)}" ${sel}>${escapeHtml(cat)}</option>`;
+      }
+      return html;
+    }
+
+    function buildPaymentOptionsHtml(selectedPm) {
+      let html = "";
+      for (const pm of state.paymentMethods) {
+        const sel = pm === selectedPm ? "selected" : "";
+        html += `<option value="${escapeHtml(pm)}" ${sel}>${escapeHtml(pm)}</option>`;
+      }
+      return html;
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function renderGrid() {
+      const tbody = document.getElementById("gridBody");
+      tbody.innerHTML = "";
+      const maxDate = todayStr();
+
+      state.rows.forEach((row, idx) => {
+        const tr = document.createElement("tr");
+        if (row.status === "saved") tr.className = "row-saved";
+        else if (row.status === "error") tr.className = "row-error";
+
+        const locked = row.status === "saved" || state.isSubmitting;
+        const inv = row.invalidFields || {};
+
+        let tagHtml = "";
+        if (row.status === "saved") {
+          tagHtml = `<span class="status-tag saved">✓ Saved</span>`;
+        } else if (row.status === "error") {
+          tagHtml = `<span class="status-tag error">Error</span>`;
+        }
+
+        tr.innerHTML = `
+          <td class="row-num-cell">
+            <div>#${idx + 1}</div>
+            ${tagHtml}
+          </td>
+          <td>
+            <select data-field="family_id" class="${inv.family_id ? "cell-invalid" : ""}" ${locked ? "disabled" : ""}>
+              ${buildFamilyOptionsHtml(row.family_id)}
+            </select>
+          </td>
+          <td>
+            <select data-field="created_by" class="${inv.created_by ? "cell-invalid" : ""}" ${locked ? "disabled" : ""}>
+              ${buildMemberOptionsHtml(row.family_id, row.created_by)}
+            </select>
+          </td>
+          <td>
+            <input type="number" step="0.01" min="0.01" max="10000000" placeholder="0.00"
+              data-field="amount" value="${escapeHtml(row.amount)}"
+              class="${inv.amount ? "cell-invalid" : ""}" ${locked ? "disabled" : ""} />
+          </td>
+          <td>
+            <select data-field="category" class="${inv.category ? "cell-invalid" : ""}" ${locked ? "disabled" : ""}>
+              ${buildCategoryOptionsHtml(row.category)}
+            </select>
+          </td>
+          <td>
+            <input type="text" maxlength="200" placeholder="Expense description"
+              data-field="description" value="${escapeHtml(row.description)}"
+              class="${inv.description ? "cell-invalid" : ""}" ${locked ? "disabled" : ""} />
+            ${row.error ? `<div class="row-error-text">${escapeHtml(row.error)}</div>` : ""}
+          </td>
+          <td>
+            <input type="date" max="${maxDate}"
+              data-field="expense_date" value="${escapeHtml(row.expense_date)}"
+              class="${inv.expense_date ? "cell-invalid" : ""}" ${locked ? "disabled" : ""} />
+          </td>
+          <td>
+            <select data-field="payment_method" ${locked ? "disabled" : ""}>
+              ${buildPaymentOptionsHtml(row.payment_method || "UPI")}
+            </select>
+          </td>
+          <td class="actions-cell">
+            <div style="display:flex; gap:4px; justify-content:center;">
+              <button type="button" class="sm" data-action="dup" title="Duplicate row" ${state.isSubmitting ? "disabled" : ""}>⧉</button>
+              <button type="button" class="sm danger-outline" data-action="del" title="Delete row" ${state.isSubmitting ? "disabled" : ""}>✕</button>
+            </div>
+          </td>
+        `;
+
+        tr.querySelectorAll("[data-field]").forEach((el) => {
+          const eventName = el.tagName === "SELECT" || el.type === "date" ? "change" : "input";
+          el.addEventListener(eventName, (e) => {
+            const field = e.target.dataset.field;
+            const val = e.target.value;
+            row[field] = val;
+            if (row.invalidFields) delete row.invalidFields[field];
+            if (row.status === "error") {
+              row.status = "pending";
+              row.error = "";
+            }
+            if (field === "family_id") {
+              const members = state.membersByFamily[val] || [];
+              if (!members.some((m) => m.user_id === row.created_by)) {
+                row.created_by = members.length === 1 ? members[0].user_id : "";
+              }
+              renderGrid();
+            } else {
+              updateStats();
+            }
+          });
+        });
+
+        tr.querySelector('[data-action="dup"]').addEventListener("click", () => {
+          const copy = createBlankRow({
+            family_id: row.family_id,
+            created_by: row.created_by,
+            amount: row.amount,
+            category: row.category,
+            description: row.description,
+            expense_date: row.expense_date,
+            payment_method: row.payment_method,
+          });
+          state.rows.splice(idx + 1, 0, copy);
+          renderGrid();
+        });
+
+        tr.querySelector('[data-action="del"]').addEventListener("click", () => {
+          if (state.rows.length <= 1) {
+            state.rows[0] = createBlankRow();
+          } else {
+            state.rows.splice(idx, 1);
+          }
+          renderGrid();
+        });
+
+        tbody.appendChild(tr);
+      });
+
+      updateStats();
+    }
+
+    function isRowTouched(row) {
+      return Boolean(
+        String(row.amount || "").trim() ||
+        String(row.category || "").trim() ||
+        String(row.description || "").trim()
+      );
+    }
+
+    function updateStats() {
+      const unsaved = state.rows.filter((r) => r.status !== "saved" && isRowTouched(r));
+      let total = 0;
+      for (const r of unsaved) {
+        const v = parseFloat(r.amount);
+        if (!Number.isNaN(v) && v > 0) total += v;
+      }
+      document.getElementById("statPending").textContent = String(unsaved.length);
+      document.getElementById("statTotal").textContent =
+        "₹" + total.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      document.getElementById("statSaved").textContent = String(state.savedSessionCount);
+    }
+
+    function validateRowsLocally(targetRows) {
+      const allowPre2020 = document.getElementById("chkAllowPre2020").checked;
+      const allowBlankDesc = document.getElementById("chkBlankDesc").checked;
+      const today = todayStr();
+      let errorCount = 0;
+
+      for (const row of state.rows) {
+        if (row.status !== "saved") {
+          row.invalidFields = {};
+          row.error = "";
+          if (row.status === "error") row.status = "pending";
+        }
+      }
+
+      for (const row of targetRows) {
+        const errs = [];
+        const inv = {};
+
+        if (!row.family_id) {
+          inv.family_id = true;
+          errs.push("Select Family");
+        }
+        if (!row.created_by) {
+          inv.created_by = true;
+          errs.push("Select Member");
+        }
+        const amt = parseFloat(String(row.amount || "").trim());
+        if (Number.isNaN(amt) || amt <= 0 || amt > 10000000) {
+          inv.amount = true;
+          errs.push("Valid amount (> 0)");
+        }
+        if (!row.category) {
+          inv.category = true;
+          errs.push("Select Category");
+        }
+        const desc = String(row.description || "").trim();
+        if (!desc && !allowBlankDesc) {
+          inv.description = true;
+          errs.push("Enter Description");
+        } else if (desc.length > 200 || desc.includes("<") || desc.includes(">")) {
+          inv.description = true;
+          errs.push("Max 200 chars, no < or >");
+        }
+        const dateVal = String(row.expense_date || "").trim();
+        if (!dateVal) {
+          inv.expense_date = true;
+          errs.push("Select Date");
+        } else {
+          if (dateVal > today) {
+            inv.expense_date = true;
+            errs.push("Date cannot be in future");
+          }
+          const year = parseInt(dateVal.slice(0, 4), 10);
+          if (!allowPre2020 && year < 2020) {
+            inv.expense_date = true;
+            errs.push("Date < 2020 (enable checkbox if needed)");
+          }
+        }
+
+        if (errs.length) {
+          errorCount++;
+          row.status = "error";
+          row.invalidFields = inv;
+          row.error = errs.join(" • ");
+        }
+      }
+
+      return errorCount;
+    }
+
+    async function loadConfigAndBootstrap() {
+      try {
+        const cfgRes = await fetch("/api/config");
+        const cfg = await cfgRes.json();
+        if (cfg.ok) {
+          if (!state.supabaseUrl) state.supabaseUrl = cfg.supabaseUrl || "";
+          if (Array.isArray(cfg.categories) && cfg.categories.length) state.categories = cfg.categories;
+          if (Array.isArray(cfg.paymentMethods) && cfg.paymentMethods.length) state.paymentMethods = cfg.paymentMethods;
+          document.getElementById("inputSupaUrl").value = state.supabaseUrl;
+        }
+      } catch (e) {
+        console.error(e);
+      }
+      await refreshBootstrap();
+    }
+
+    async function refreshBootstrap() {
+      setConnectionPill("warn", "Loading families...");
+      hideBanner();
+      try {
+        const { data } = await apiPost("/api/bootstrap");
+        if (!data.ok) {
+          setConnectionPill("err", data.rlsBlocked ? "RLS Active (Blocked)" : "Connection Error");
+          showBanner(
+            "danger",
+            data.rlsBlocked
+              ? "Row Level Security (RLS) is blocking portal reads"
+              : "Could not load Families & Members",
+            data.rlsBlocked
+              ? "Run Step 1 of rls_temporary_toggle.sql in Supabase SQL Editor to temporarily disable RLS (this keeps all policies intact), then click Refresh Data."
+              : data.error || "Unknown error"
+          );
+          populateDefaultsDropdowns();
+          renderGrid();
+          return;
+        }
+
+        state.families = data.families || [];
+        state.membersByFamily = data.membersByFamily || {};
+        const totalMembers = Object.values(state.membersByFamily).reduce((acc, arr) => acc + arr.length, 0);
+
+        if (data.rlsWarning) {
+          setConnectionPill("warn", "0 Families Found");
+          showBanner("warning", "No Families Returned", data.rlsWarning);
+        } else {
+          setConnectionPill("ok", `Connected • ${state.families.length} Families, ${totalMembers} Members`);
+        }
+
+        populateDefaultsDropdowns();
+
+        // Auto-apply default family if existing rows had none and only 1 family exists
+        if (state.families.length === 1) {
+          const onlyFam = state.families[0].id;
+          const onlyMembers = state.membersByFamily[onlyFam] || [];
+          state.rows.forEach((r) => {
+            if (!r.family_id && r.status !== "saved") {
+              r.family_id = onlyFam;
+              if (!r.created_by && onlyMembers.length === 1) {
+                r.created_by = onlyMembers[0].user_id;
+              }
+            }
+          });
+        }
+
+        renderGrid();
+      } catch (err) {
+        setConnectionPill("err", "Server Unreachable");
+        showBanner("danger", "Portal Server Error", String(err));
+      }
+    }
+
+    async function submitAllExpenses() {
+      if (state.isSubmitting) return;
+
+      const unsavedRows = state.rows
+        .map((row, idx) => ({ row, idx }))
+        .filter(({ row }) => row.status !== "saved" && isRowTouched(row));
+
+      if (!unsavedRows.length) {
+        showToast("Enter at least one expense row first.");
+        return;
+      }
+
+      const errCount = validateRowsLocally(unsavedRows.map((x) => x.row));
+      if (errCount > 0) {
+        renderGrid();
+        showToast(`Please fix ${errCount} highlighted row(s) before saving.`);
+        return;
+      }
+
+      state.isSubmitting = true;
+      document.getElementById("btnSubmitAll").disabled = true;
+      document.getElementById("btnSubmitAll").textContent = "⏳ Saving...";
+      hideBanner();
+
+      try {
+        const payloadRows = unsavedRows.map(({ row, idx }) => ({
+          _rowIndex: idx,
+          family_id: row.family_id,
+          created_by: row.created_by,
+          amount: row.amount,
+          category: row.category,
+          description: row.description,
+          expense_date: row.expense_date,
+          payment_method: row.payment_method || "UPI",
+        }));
+
+        const { data } = await apiPost("/api/expenses/bulk", {
+          rows: payloadRows,
+          allowPre2020: document.getElementById("chkAllowPre2020").checked,
+          allowBlankDescription: document.getElementById("chkBlankDesc").checked,
+        });
+
+        if (Array.isArray(data.saved)) {
+          for (const item of data.saved) {
+            const target = state.rows[item.rowIndex];
+            if (target) {
+              target.status = "saved";
+              target.error = "";
+              target.invalidFields = {};
+            }
+          }
+          state.savedSessionCount += data.saved.length;
+        }
+
+        if (Array.isArray(data.failed) && data.failed.length) {
+          for (const item of data.failed) {
+            const target = state.rows[item.rowIndex];
+            if (target) {
+              target.status = "error";
+              target.error = item.error || "Insert failed";
+            }
+          }
+        }
+
+        if (Array.isArray(data.rowErrors) && data.rowErrors.length) {
+          for (const item of data.rowErrors) {
+            const target = state.rows[item.rowIndex];
+            if (target) {
+              target.status = "error";
+              target.error = item.error;
+            }
+          }
+        }
+
+        if (data.ok) {
+          showBanner(
+            "success",
+            `Saved ${data.savedCount} historical expense(s)!`,
+            "All rows were inserted into Supabase. Remember to run Step 2 of rls_temporary_toggle.sql when you finish all your entries."
+          );
+          showToast(`Successfully saved ${data.savedCount} expense(s)!`);
+        } else if (data.rlsBlocked) {
+          showBanner(
+            "danger",
+            "Insert blocked by Row Level Security (RLS)",
+            "Run Step 1 of rls_temporary_toggle.sql in Supabase SQL Editor to temporarily disable RLS (without deleting policies), then click Save All again."
+          );
+        } else {
+          showBanner(
+            "danger",
+            `Saved ${data.savedCount || 0}, Failed ${data.failedCount || 0}`,
+            data.error || "Some rows failed to save. Check the error text on the highlighted rows."
+          );
+        }
+      } catch (err) {
+        showBanner("danger", "Network / Server Error", String(err));
+      } finally {
+        state.isSubmitting = false;
+        document.getElementById("btnSubmitAll").disabled = false;
+        document.getElementById("btnSubmitAll").textContent = "💾 Save All Expenses in One Go";
+        renderGrid();
+      }
+    }
+
+    async function loadRecentExpenses() {
+      const famId = document.getElementById("recentFamilyFilter").value;
+      const tbody = document.getElementById("recentBody");
+      tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; padding:20px;">Loading...</td></tr>`;
+
+      try {
+        const { data } = await apiPost("/api/expenses/recent", { familyId: famId, limit: 100 });
+        if (!data.ok) {
+          tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; padding:20px; color:var(--danger);">${escapeHtml(data.error)}</td></tr>`;
+          return;
+        }
+        const list = data.expenses || [];
+        document.getElementById("recentCountLabel").textContent = `${list.length} row(s)`;
+        if (!list.length) {
+          tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; padding:20px; color:var(--text-muted);">No expenses found.</td></tr>`;
+          return;
+        }
+
+        tbody.innerHTML = "";
+        for (const exp of list) {
+          const localDate = new Date(exp.expense_date);
+          const dateLabel = Number.isNaN(localDate.getTime())
+            ? exp.expense_date
+            : localDate.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+          const tr = document.createElement("tr");
+          tr.innerHTML = `
+            <td>${escapeHtml(dateLabel)}</td>
+            <td>${escapeHtml(getFamilyName(exp.family_id))}</td>
+            <td>${escapeHtml(getMemberName(exp.family_id, exp.created_by))}</td>
+            <td>${escapeHtml(exp.category)}</td>
+            <td>${escapeHtml(exp.description)}</td>
+            <td>${escapeHtml(exp.payment_method)}</td>
+            <td style="text-align:right; font-weight:700;">₹${Number(exp.amount).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+            <td style="text-align:center;">
+              <button type="button" class="sm danger-outline" data-del-id="${escapeHtml(exp.id)}">Delete</button>
+            </td>
+          `;
+          tr.querySelector("[data-del-id]").addEventListener("click", async () => {
+            if (!confirm(`Delete "${exp.description}" (₹${exp.amount})?`)) return;
+            const res = await apiPost("/api/expenses/delete", { id: exp.id });
+            if (res.data.ok) {
+              showToast("Expense deleted.");
+              loadRecentExpenses();
+            } else {
+              showToast("Delete failed: " + (res.data.error || "Unknown error"));
+            }
+          });
+          tbody.appendChild(tr);
+        }
+      } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; padding:20px; color:var(--danger);">${escapeHtml(String(err))}</td></tr>`;
+      }
+    }
+
+    function parseCsvLine(line, delimiter) {
+      const result = [];
+      let cur = "";
+      let inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') {
+          if (inQuotes && line[i + 1] === '"') {
+            cur += '"';
+            i++;
+          } else {
+            inQuotes = !inQuotes;
+          }
+        } else if (ch === delimiter && !inQuotes) {
+          result.push(cur.trim());
+          cur = "";
+        } else {
+          cur += ch;
+        }
+      }
+      result.push(cur.trim());
+      return result;
+    }
+
+    function normalizeDateInput(raw) {
+      const s = String(raw || "").trim();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+      // Support DD/MM/YYYY or DD-MM-YYYY
+      const m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+      if (m) {
+        const dd = m[1].padStart(2, "0");
+        const mm = m[2].padStart(2, "0");
+        return `${m[3]}-${mm}-${dd}`;
+      }
+      return s;
+    }
+
+    function matchFamilyId(token) {
+      const t = String(token || "").trim().toLowerCase();
+      if (!t) return document.getElementById("defaultFamily").value || "";
+      const found = state.families.find(
+        (f) => f.id.toLowerCase() === t || f.name.toLowerCase() === t || f.family_code.toLowerCase() === t
+      );
+      return found ? found.id : "";
+    }
+
+    function matchMemberId(familyId, token) {
+      const t = String(token || "").trim().toLowerCase();
+      if (!t) return document.getElementById("defaultMember").value || "";
+      const members = state.membersByFamily[familyId] || [];
+      const found = members.find(
+        (m) =>
+          m.user_id.toLowerCase() === t ||
+          m.display_name.toLowerCase() === t ||
+          (m.email && m.email.toLowerCase() === t)
+      );
+      return found ? found.user_id : "";
+    }
+
+    function matchCategory(token) {
+      const t = String(token || "").trim().toLowerCase();
+      const found = state.categories.find((c) => c.toLowerCase() === t);
+      return found || token.trim();
+    }
+
+    function importCsvRows() {
+      const raw = document.getElementById("csvTextarea").value.trim();
+      if (!raw) {
+        showToast("Paste at least one line first.");
+        return;
+      }
+      const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      const imported = [];
+
+      for (const line of lines) {
+        const delimiter = line.includes("\t") ? "\t" : ",";
+        const cols = parseCsvLine(line, delimiter);
+        if (cols.length < 4) continue;
+
+        let familyId = "";
+        let memberId = "";
+        let amount = "";
+        let category = "";
+        let description = "";
+        let dateStr = "";
+        let payment = document.getElementById("defaultPayment").value || "UPI";
+
+        // Detect 4-col vs 6-col format: if cols[0] is numeric, treat as 4/5-col (Amount, Category, Desc, Date[, Payment])
+        const firstIsAmount = /^\d+(\.\d+)?$/.test(cols[0].replace(/,/g, ""));
+        if (firstIsAmount) {
+          familyId = document.getElementById("defaultFamily").value || "";
+          memberId = document.getElementById("defaultMember").value || "";
+          amount = cols[0].replace(/,/g, "");
+          category = matchCategory(cols[1]);
+          description = cols[2];
+          dateStr = normalizeDateInput(cols[3]);
+          if (cols[4]) payment = cols[4];
+        } else if (cols.length >= 6) {
+          familyId = matchFamilyId(cols[0]);
+          memberId = matchMemberId(familyId, cols[1]);
+          amount = cols[2].replace(/,/g, "");
+          category = matchCategory(cols[3]);
+          description = cols[4];
+          dateStr = normalizeDateInput(cols[5]);
+          if (cols[6]) payment = cols[6];
+        } else {
+          continue;
+        }
+
+        imported.push(
+          createBlankRow({
+            family_id: familyId,
+            created_by: memberId,
+            amount,
+            category,
+            description,
+            expense_date: dateStr,
+            payment_method: payment,
+          })
+        );
+      }
+
+      if (!imported.length) {
+        showToast("Could not parse any valid rows. Check the column format.");
+        return;
+      }
+
+      // Drop untouched empty starter rows before appending
+      state.rows = state.rows.filter((r) => r.status === "saved" || isRowTouched(r));
+      state.rows.push(...imported);
+      document.getElementById("csvModal").classList.remove("open");
+      document.getElementById("csvTextarea").value = "";
+      renderGrid();
+      showToast(`Added ${imported.length} row(s) from CSV/paste.`);
+    }
+
+    // Event bindings
+    function wireEvents() {
+      document.getElementById("defaultDate").value = todayStr();
+
+      document.getElementById("defaultFamily").addEventListener("change", populateDefaultMembersDropdown);
+      document.getElementById("btnRefresh").addEventListener("click", refreshBootstrap);
+      document.getElementById("btnDismissAlert").addEventListener("click", hideBanner);
+
+      document.getElementById("btnConnSettings").addEventListener("click", () => {
+        document.getElementById("connSettingsCard").classList.toggle("open");
+      });
+
+      document.getElementById("btnApplyConn").addEventListener("click", () => {
+        state.supabaseUrl = document.getElementById("inputSupaUrl").value.trim();
+        state.apiKeyOverride = document.getElementById("inputApiKey").value.trim();
+        document.getElementById("connSettingsCard").classList.remove("open");
+        refreshBootstrap();
+      });
+
+      document.getElementById("btnResetConn").addEventListener("click", () => {
+        state.supabaseUrl = "";
+        state.apiKeyOverride = "";
+        document.getElementById("inputApiKey").value = "";
+        loadConfigAndBootstrap();
+      });
+
+      const openRlsModal = () => document.getElementById("rlsModal").classList.add("open");
+      const closeRlsModal = () => document.getElementById("rlsModal").classList.remove("open");
+      document.getElementById("btnRlsGuide").addEventListener("click", openRlsModal);
+      document.getElementById("btnOpenRlsFromBanner").addEventListener("click", openRlsModal);
+      document.getElementById("btnCloseRlsModal").addEventListener("click", closeRlsModal);
+      document.getElementById("rlsModal").addEventListener("click", (e) => {
+        if (e.target.id === "rlsModal") closeRlsModal();
+      });
+
+      document.querySelectorAll("[data-copy]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const pre = document.getElementById(btn.dataset.copy);
+          await navigator.clipboard.writeText(pre.textContent);
+          showToast("SQL copied to clipboard!");
+        });
+      });
+
+      document.getElementById("btnOpenCsvModal").addEventListener("click", () => {
+        document.getElementById("csvModal").classList.add("open");
+      });
+      const closeCsv = () => document.getElementById("csvModal").classList.remove("open");
+      document.getElementById("btnCloseCsvModal").addEventListener("click", closeCsv);
+      document.getElementById("btnCancelCsv").addEventListener("click", closeCsv);
+      document.getElementById("btnImportCsv").addEventListener("click", importCsvRows);
+
+      // Apply defaults buttons
+      document.getElementById("btnApplyFamilyAll").addEventListener("click", () => {
+        const famId = document.getElementById("defaultFamily").value;
+        if (!famId) return showToast("Select a Default Family first.");
+        const members = state.membersByFamily[famId] || [];
+        state.rows.forEach((r) => {
+          if (r.status !== "saved") {
+            r.family_id = famId;
+            if (!members.some((m) => m.user_id === r.created_by)) {
+              r.created_by = members.length === 1 ? members[0].user_id : "";
+            }
+          }
+        });
+        renderGrid();
+        showToast("Applied Default Family to all unsaved rows.");
+      });
+
+      document.getElementById("btnApplyMemberAll").addEventListener("click", () => {
+        const famId = document.getElementById("defaultFamily").value;
+        const memId = document.getElementById("defaultMember").value;
+        if (!famId || !memId) return showToast("Select Default Family and Default Member first.");
+        state.rows.forEach((r) => {
+          if (r.status !== "saved") {
+            r.family_id = famId;
+            r.created_by = memId;
+          }
+        });
+        renderGrid();
+        showToast("Applied Family & Member to all unsaved rows.");
+      });
+
+      document.getElementById("btnApplyDateAll").addEventListener("click", () => {
+        const d = document.getElementById("defaultDate").value;
+        if (!d) return showToast("Pick a Default Date first.");
+        state.rows.forEach((r) => {
+          if (r.status !== "saved") r.expense_date = d;
+        });
+        renderGrid();
+        showToast("Applied Default Date to all unsaved rows.");
+      });
+
+      document.getElementById("btnApplyPaymentAll").addEventListener("click", () => {
+        const pm = document.getElementById("defaultPayment").value;
+        state.rows.forEach((r) => {
+          if (r.status !== "saved") r.payment_method = pm;
+        });
+        renderGrid();
+        showToast("Applied Default Payment Method to all unsaved rows.");
+      });
+
+      const addRows = (count) => {
+        for (let i = 0; i < count; i++) state.rows.push(createBlankRow());
+        renderGrid();
+      };
+      document.getElementById("btnAdd1").addEventListener("click", () => addRows(1));
+      document.getElementById("btnAdd5").addEventListener("click", () => addRows(5));
+      document.getElementById("btnAdd10").addEventListener("click", () => addRows(10));
+
+      document.getElementById("btnRemoveSaved").addEventListener("click", () => {
+        state.rows = state.rows.filter((r) => r.status !== "saved");
+        if (!state.rows.length) state.rows.push(createBlankRow());
+        renderGrid();
+      });
+
+      document.getElementById("btnClearUnsaved").addEventListener("click", () => {
+        state.rows = state.rows.filter((r) => r.status === "saved");
+        if (!state.rows.length) state.rows.push(createBlankRow(), createBlankRow(), createBlankRow());
+        renderGrid();
+      });
+
+      document.getElementById("btnValidateOnly").addEventListener("click", () => {
+        const unsaved = state.rows.filter((r) => r.status !== "saved" && isRowTouched(r));
+        if (!unsaved.length) return showToast("No entered rows to validate.");
+        const errs = validateRowsLocally(unsaved);
+        renderGrid();
+        if (errs === 0) showToast(`All ${unsaved.length} row(s) look valid and ready!`);
+        else showToast(`${errs} row(s) have missing or invalid fields.`);
+      });
+
+      document.getElementById("btnSubmitAll").addEventListener("click", submitAllExpenses);
+      document.getElementById("btnLoadRecent").addEventListener("click", loadRecentExpenses);
+
+      // Tabs
+      document.querySelectorAll(".tab-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          const tab = btn.dataset.tab;
+          document.getElementById("tab-bulk").style.display = tab === "bulk" ? "block" : "none";
+          document.getElementById("tab-recent").style.display = tab === "recent" ? "block" : "none";
+          if (tab === "recent") loadRecentExpenses();
+        });
+      });
+
+      // Ctrl + Enter shortcut adds a row
+      document.addEventListener("keydown", (e) => {
+        if (e.ctrlKey && e.key === "Enter") {
+          e.preventDefault();
+          addRows(1);
+        }
+      });
+    }
+
+    // Boot
+    wireEvents();
+    state.rows = [createBlankRow(), createBlankRow(), createBlankRow(), createBlankRow(), createBlankRow()];
+    renderGrid();
+    loadConfigAndBootstrap();
+  </script>
+</body>
+</html>
