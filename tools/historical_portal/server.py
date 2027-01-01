@@ -201,7 +201,7 @@ def validate_expense_row(
     row: dict[str, Any],
     row_index: int,
     allow_pre_2020: bool = False,
-    allow_blank_description: bool = False,
+    fill_blank_with_category: bool = True,
 ) -> dict[str, Any]:
     row_num = row_index + 1
 
@@ -232,11 +232,8 @@ def validate_expense_row(
     clean_category = raw_cat if raw_cat in VALID_CATEGORIES.values() else VALID_CATEGORIES[cat_key]
 
     raw_desc = str(row.get("description") or "").strip()
-    if not raw_desc:
-        if allow_blank_description:
-            raw_desc = clean_category
-        else:
-            raise ValueError(f"Row {row_num}: Description is required.")
+    if not raw_desc and fill_blank_with_category:
+        raw_desc = clean_category
     if len(raw_desc) > 200:
         raise ValueError(f"Row {row_num}: Description cannot exceed 200 characters.")
     if "<" in raw_desc or ">" in raw_desc:
@@ -511,7 +508,7 @@ class PortalHandler(BaseHTTPRequestHandler):
                 return
 
             allow_pre_2020 = bool(body.get("allowPre2020", False))
-            allow_blank_description = bool(body.get("allowBlankDescription", False))
+            fill_blank_with_category = bool(body.get("fillBlankWithCategory", True))
 
             validated: list[tuple[int, dict[str, Any]]] = []
             validation_errors: list[dict[str, Any]] = []
@@ -523,7 +520,7 @@ class PortalHandler(BaseHTTPRequestHandler):
                         item,
                         client_idx,
                         allow_pre_2020=allow_pre_2020,
-                        allow_blank_description=allow_blank_description,
+                        fill_blank_with_category=fill_blank_with_category,
                     )
                     validated.append((client_idx, clean))
                 except ValueError as exc:

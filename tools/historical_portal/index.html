@@ -691,8 +691,8 @@
                 Allow dates before 2020
               </label>
               <label class="checkbox-label">
-                <input type="checkbox" id="chkBlankDesc" />
-                Auto-fill blank description with Category
+                <input type="checkbox" id="chkBlankDesc" checked />
+                Use Category when description is blank
               </label>
             </div>
 
@@ -723,7 +723,7 @@
                 <th style="min-width:195px;">Member *</th>
                 <th style="width:125px;">Amount (₹) *</th>
                 <th style="width:150px;">Category *</th>
-                <th style="min-width:210px;">Description *</th>
+                <th style="min-width:210px;">Description</th>
                 <th style="width:145px;">Date *</th>
                 <th style="width:125px;">Payment</th>
                 <th style="width:82px; text-align:center;">Actions</th>
@@ -1138,7 +1138,7 @@ ORDER BY tablename;</pre>
             </select>
           </td>
           <td>
-            <input type="text" maxlength="200" placeholder="Expense description"
+            <input type="text" maxlength="200" placeholder="Optional (uses category if blank)"
               data-field="description" value="${escapeHtml(row.description)}"
               class="${inv.description ? "cell-invalid" : ""}" ${locked ? "disabled" : ""} />
             ${row.error ? `<div class="row-error-text">${escapeHtml(row.error)}</div>` : ""}
@@ -1236,7 +1236,6 @@ ORDER BY tablename;</pre>
 
     function validateRowsLocally(targetRows) {
       const allowPre2020 = document.getElementById("chkAllowPre2020").checked;
-      const allowBlankDesc = document.getElementById("chkBlankDesc").checked;
       const today = todayStr();
       let errorCount = 0;
 
@@ -1270,10 +1269,7 @@ ORDER BY tablename;</pre>
           errs.push("Select Category");
         }
         const desc = String(row.description || "").trim();
-        if (!desc && !allowBlankDesc) {
-          inv.description = true;
-          errs.push("Enter Description");
-        } else if (desc.length > 200 || desc.includes("<") || desc.includes(">")) {
+        if (desc.length > 200 || desc.includes("<") || desc.includes(">")) {
           inv.description = true;
           errs.push("Max 200 chars, no < or >");
         }
@@ -1418,7 +1414,7 @@ ORDER BY tablename;</pre>
         const { data } = await apiPost("/api/expenses/bulk", {
           rows: payloadRows,
           allowPre2020: document.getElementById("chkAllowPre2020").checked,
-          allowBlankDescription: document.getElementById("chkBlankDesc").checked,
+          fillBlankWithCategory: document.getElementById("chkBlankDesc").checked,
         });
 
         if (Array.isArray(data.saved)) {
