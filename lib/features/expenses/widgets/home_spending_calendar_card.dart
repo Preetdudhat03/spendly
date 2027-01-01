@@ -226,6 +226,7 @@ class _HomeSpendingCalendarCardState extends State<HomeSpendingCalendarCard> {
 
     showModalBottomSheet(
       context: context,
+      useRootNavigator: true,
       backgroundColor: theme.cardTheme.color ?? colorScheme.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),

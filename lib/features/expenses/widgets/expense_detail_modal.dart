@@ -125,6 +125,7 @@ Color getCategoryColor(String category) {
 void showExpenseDetail(BuildContext context, WidgetRef ref, Expense expense) {
   showModalBottomSheet(
     context: context,
+    useRootNavigator: true,
     isScrollControlled: true,
     useSafeArea: true,
     backgroundColor: Theme.of(context).cardTheme.color ?? Theme.of(context).colorScheme.surface,
@@ -300,6 +301,7 @@ void _confirmDeleteExpense(BuildContext context, WidgetRef ref, String id) {
 void _showEditExpenseSheet(BuildContext context, WidgetRef ref, Expense expense) {
   showModalBottomSheet(
     context: context,
+    useRootNavigator: true,
     isScrollControlled: true,
     useSafeArea: true,
     shape: const RoundedRectangleBorder(
