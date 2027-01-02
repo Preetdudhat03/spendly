@@ -62,6 +62,18 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="spendly" android:host="add-expense" />
             </intent-filter>
+            <!-- Share Sheet Intake: Single Payment Screenshot -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+            <!-- Share Sheet Intake: Multiple Payment Screenshots -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
             <meta-data
                 android:name="android.app.shortcuts"
                 android:resource="@xml/shortcuts" />

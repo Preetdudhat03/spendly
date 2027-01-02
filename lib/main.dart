@@ -17,6 +17,7 @@ import 'package:spendly/core/services/hive_service.dart';
 import 'package:spendly/core/services/migration_service.dart';
 import 'package:spendly/core/services/sync_service.dart';
 import 'package:spendly/features/notifications/services/notification_service.dart';
+import 'package:spendly/features/receipt_import/providers/receipt_import_provider.dart';
 import 'package:spendly/features/security/widgets/app_lock_gate.dart';
 
 final syncServiceProvider = Provider<SyncService>((ref) {
@@ -152,6 +153,10 @@ class _ConnectionListenerWidgetState extends ConsumerState<ConnectionListenerWid
       final appLinks = AppLinks();
       appLinks.getInitialLink().then(_handleQuickAddUri).catchError((_) {});
       _quickAddLinkSub = appLinks.uriLinkStream.listen(_handleQuickAddUri, onError: (_) {});
+      Future.microtask(() {
+        if (!mounted) return;
+        ref.read(receiptImportProvider.notifier).initialize();
+      });
     }
   }
 

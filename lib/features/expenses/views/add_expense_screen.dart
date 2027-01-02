@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -9,6 +10,7 @@ import 'package:spendly/core/widgets/capsule_top_bar.dart';
 import 'package:spendly/core/widgets/spendly_date_picker.dart';
 import 'package:spendly/features/expenses/widgets/bulk_add_expense_sheet.dart';
 import 'package:spendly/features/expenses/widgets/expense_detail_modal.dart';
+import 'package:spendly/features/receipt_import/providers/receipt_import_provider.dart';
 import 'package:spendly/core/widgets/spendly_toast.dart';
 
 // Provider to hold quick-add categories selected from home screen
@@ -184,6 +186,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
     });
 
     final expenseState = ref.watch(expenseProvider);
+    final importState = ref.watch(receiptImportProvider);
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
@@ -214,6 +217,33 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (!kIsWeb) ...[
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: OutlinedButton.icon(
+                        onPressed: importState.isPickerBusy
+                            ? null
+                            : () => ref
+                                .read(receiptImportProvider.notifier)
+                                .pickFromGallery(),
+                        icon: importState.isPickerBusy
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.add_photo_alternate_outlined, size: 18),
+                        label: const Text('Import Payment Screenshot'),
+                        style: OutlinedButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
                   // 0. BULK ADD SHORTCUT BAR
                   /*Align(
                     alignment: Alignment.centerRight,

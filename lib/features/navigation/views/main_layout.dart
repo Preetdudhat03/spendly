@@ -3,7 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:spendly/core/providers/app_update_provider.dart';
 import 'package:spendly/core/widgets/spendly/app_update_dialog.dart';
+import 'package:spendly/core/widgets/spendly_toast.dart';
 import 'package:spendly/features/navigation/views/widgets/floating_spendly_navigation_bar.dart';
+import 'package:spendly/features/receipt_import/providers/receipt_import_provider.dart';
+import 'package:spendly/features/receipt_import/views/shared_receipt_intake_sheet.dart';
 
 class MainLayout extends ConsumerStatefulWidget {
   final StatefulNavigationShell navigationShell;
@@ -16,6 +19,7 @@ class MainLayout extends ConsumerStatefulWidget {
 
 class _MainLayoutState extends ConsumerState<MainLayout> with WidgetsBindingObserver {
   bool _hasPerformedInitialCheck = false;
+  bool _isShowingReceiptSheet = false;
 
   @override
   void initState() {
@@ -25,6 +29,11 @@ class _MainLayoutState extends ConsumerState<MainLayout> with WidgetsBindingObse
       _hasPerformedInitialCheck = true;
       _scheduleUpdateCheck(forceNetwork: true);
     }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _maybePresentActiveReceipt(ref.read(receiptImportProvider));
+      }
+    });
   }
 
   @override
@@ -67,8 +76,63 @@ class _MainLayoutState extends ConsumerState<MainLayout> with WidgetsBindingObse
   }
 
 
+  void _maybePresentActiveReceipt(ReceiptImportState importState) {
+    if (!mounted || _isShowingReceiptSheet) return;
+    if (!importState.isReady || importState.activeItem == null) return;
+
+    final item = importState.activeItem!;
+    final remaining = importState.queue.length;
+    _isShowingReceiptSheet = true;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) {
+        _isShowingReceiptSheet = false;
+        return;
+      }
+      try {
+        await SharedReceiptIntakeSheet.show(
+          context,
+          item: item,
+          remainingAfterCurrent: remaining,
+          onOpenManualAdd: () {
+            if (!mounted) return;
+            widget.navigationShell.goBranch(
+              1,
+              initialLocation: 1 == widget.navigationShell.currentIndex,
+            );
+          },
+          onCompleteOrDiscard: () async {
+            if (ref.read(receiptImportProvider).activeItem?.id == item.id) {
+              await ref
+                  .read(receiptImportProvider.notifier)
+                  .completeOrDiscardActiveItem();
+            }
+          },
+        );
+      } finally {
+        _isShowingReceiptSheet = false;
+        if (mounted) {
+          _maybePresentActiveReceipt(ref.read(receiptImportProvider));
+        }
+      }
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
+    ref.listen<ReceiptImportState>(receiptImportProvider, (previous, next) {
+      if (next.lastError != null && next.lastError != previous?.lastError) {
+        SpendlyToast.showWarning(context, next.lastError!);
+        ref.read(receiptImportProvider.notifier).clearError();
+      }
+      if (next.isReady &&
+          next.activeItem != null &&
+          (next.activeItem != previous?.activeItem ||
+              next.isReady != previous?.isReady)) {
+        _maybePresentActiveReceipt(next);
+      }
+    });
+
     return Scaffold(
       body: Stack(
         children: [

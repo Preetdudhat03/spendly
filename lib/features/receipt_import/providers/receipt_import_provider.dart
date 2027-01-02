@@ -1,0 +1,316 @@
+import 'dart:async';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:spendly/core/providers/state_providers.dart';
+import 'package:spendly/core/services/hive_service.dart';
+import 'package:spendly/features/receipt_import/models/shared_receipt_item.dart';
+import 'package:spendly/features/receipt_import/services/shared_receipt_bridge.dart';
+import 'package:spendly/features/security/providers/app_lock_provider.dart';
+
+class ReceiptImportState {
+  final List<SharedReceiptItem> queue;
+  final SharedReceiptItem? activeItem;
+  final String? activeOwnerUserId;
+  final bool isReady;
+  final bool isPickerBusy;
+  final String? lastError;
+
+  const ReceiptImportState({
+    this.queue = const [],
+    this.activeItem,
+    this.activeOwnerUserId,
+    this.isReady = false,
+    this.isPickerBusy = false,
+    this.lastError,
+  });
+
+  int get totalRemainingCount => queue.length + (activeItem != null ? 1 : 0);
+
+  ReceiptImportState copyWith({
+    List<SharedReceiptItem>? queue,
+    SharedReceiptItem? activeItem,
+    bool clearActiveItem = false,
+    String? activeOwnerUserId,
+    bool clearActiveOwnerUserId = false,
+    bool? isReady,
+    bool? isPickerBusy,
+    String? lastError,
+    bool clearLastError = false,
+  }) {
+    return ReceiptImportState(
+      queue: queue ?? this.queue,
+      activeItem: clearActiveItem ? null : (activeItem ?? this.activeItem),
+      activeOwnerUserId: clearActiveOwnerUserId
+          ? null
+          : (activeOwnerUserId ?? this.activeOwnerUserId),
+      isReady: isReady ?? this.isReady,
+      isPickerBusy: isPickerBusy ?? this.isPickerBusy,
+      lastError: clearLastError ? null : (lastError ?? this.lastError),
+    );
+  }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is ReceiptImportState &&
+        listEquals(other.queue, queue) &&
+        other.activeItem == activeItem &&
+        other.activeOwnerUserId == activeOwnerUserId &&
+        other.isReady == isReady &&
+        other.isPickerBusy == isPickerBusy &&
+        other.lastError == lastError;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+        Object.hashAll(queue),
+        activeItem,
+        activeOwnerUserId,
+        isReady,
+        isPickerBusy,
+        lastError,
+      );
+}
+
+final sharedReceiptBridgeProvider = Provider<SharedReceiptBridge>((ref) {
+  return SharedReceiptBridge();
+});
+
+final receiptImportProvider =
+    StateNotifierProvider<ReceiptImportNotifier, ReceiptImportState>((ref) {
+  final bridge = ref.watch(sharedReceiptBridgeProvider);
+  final notifier = ReceiptImportNotifier(
+    bridge: bridge,
+    activeHiveUserIdReader: () => HiveService.currentUserId,
+  );
+
+  void syncReadiness() {
+    final auth = ref.read(authProvider);
+    final lock = ref.read(appLockProvider);
+    notifier.onReadinessChanged(
+      userId: auth.userId,
+      isAuthReady: !auth.isInitializing && !auth.isLoading,
+      isUnlocked: !lock.isLocked,
+    );
+  }
+
+  ref.listen<AuthState>(authProvider, (previous, next) {
+    syncReadiness();
+  });
+  ref.listen<AppLockState>(appLockProvider, (previous, next) {
+    syncReadiness();
+  });
+
+  // Initial readiness evaluation
+  Future.microtask(syncReadiness);
+
+  return notifier;
+});
+
+class ReceiptImportNotifier extends StateNotifier<ReceiptImportState> {
+  final SharedReceiptBridge _bridge;
+  final String Function() _activeHiveUserIdReader;
+
+  StreamSubscription<SharedReceiptItem>? _shareStreamSub;
+  bool _initialized = false;
+  bool _isDisposed = false;
+  String? _currentUserId;
+
+  ReceiptImportNotifier({
+    required SharedReceiptBridge bridge,
+    required String Function() activeHiveUserIdReader,
+  })  : _bridge = bridge,
+        _activeHiveUserIdReader = activeHiveUserIdReader,
+        super(const ReceiptImportState());
+
+  Future<void> initialize() async {
+    if (_initialized || _isDisposed) return;
+    _initialized = true;
+
+    await _bridge.cleanupOrphanedTempFiles();
+    if (_isDisposed) return;
+
+    _shareStreamSub = _bridge.watchIncomingShares().listen(
+      (item) {
+        _validateRegisterAndAcknowledge(item);
+      },
+      onError: (e) {
+        debugPrint('ReceiptImportNotifier: share stream error: $e');
+      },
+    );
+
+    final pending = await _bridge.getPendingSharedImages();
+    for (final item in pending) {
+      if (_isDisposed) return;
+      await _validateRegisterAndAcknowledge(item);
+    }
+  }
+
+  /// Validates file readability, registers item into the Dart-side FIFO queue,
+  /// and ONLY THEN acknowledges it to the native queue so startup crashes never
+  /// lose pending shared screenshots.
+  Future<bool> _validateRegisterAndAcknowledge(SharedReceiptItem item) async {
+    if (_isDisposed) return false;
+
+    final alreadyQueued = state.activeItem?.id == item.id ||
+        state.queue.any((queued) => queued.id == item.id);
+    if (alreadyQueued) {
+      if (item.source == SharedReceiptSource.shareSheet) {
+        await _bridge.acknowledgeSharedImage(item.id);
+      }
+      return true;
+    }
+
+    final isReadable = await _bridge.validateReadableFile(item.filePath);
+    if (!isReadable || _isDisposed) {
+      return false;
+    }
+
+    state = state.copyWith(
+      queue: [...state.queue, item],
+      clearLastError: true,
+    );
+
+    if (item.source == SharedReceiptSource.shareSheet) {
+      await _bridge.acknowledgeSharedImage(item.id);
+    }
+
+    _promoteNextIfReady();
+    return true;
+  }
+
+  /// Evaluates authentication, AppLock, and user-scoped Hive readiness.
+  /// Intentionally does NOT require family membership so Personal-only users
+  /// can import receipts seamlessly.
+  Future<void> onReadinessChanged({
+    required String? userId,
+    required bool isAuthReady,
+    required bool isUnlocked,
+  }) async {
+    if (_isDisposed) return;
+
+    // Account-switch / sign-out isolation guard:
+    // If an active or user-owned item belonged to a different user, clear it
+    // and delete its temp file immediately so data never leaks across accounts.
+    if (state.activeOwnerUserId != null && state.activeOwnerUserId != userId) {
+      await _abortOwnedSession();
+    }
+
+    _currentUserId = userId;
+    final hiveReady = userId != null && _activeHiveUserIdReader() == userId;
+    final ready = userId != null && isAuthReady && isUnlocked && hiveReady;
+
+    if (state.isReady != ready) {
+      state = state.copyWith(isReady: ready);
+    }
+
+    if (ready) {
+      _promoteNextIfReady();
+    }
+  }
+
+  void _promoteNextIfReady() {
+    if (!state.isReady || state.activeItem != null || state.queue.isEmpty) {
+      return;
+    }
+    final userId = _currentUserId;
+    if (userId == null) return;
+
+    final nextItem = state.queue.first;
+    final remaining = state.queue.sublist(1);
+    state = state.copyWith(
+      queue: remaining,
+      activeItem: nextItem,
+      activeOwnerUserId: userId,
+      clearLastError: true,
+    );
+  }
+
+  /// Picks a single screenshot from gallery using image_picker and enqueues it
+  /// into the exact same pipeline as OS shares.
+  Future<bool> pickFromGallery({ImagePicker? picker}) async {
+    if (state.isPickerBusy) return false;
+    state = state.copyWith(isPickerBusy: true, clearLastError: true);
+    try {
+      final imagePicker = picker ?? ImagePicker();
+      final picked = await imagePicker.pickImage(source: ImageSource.gallery);
+      if (picked == null) {
+        state = state.copyWith(isPickerBusy: false);
+        return false;
+      }
+
+      final item = await _bridge.copyGalleryFileToTempCache(picked);
+      if (item == null) {
+        state = state.copyWith(
+          isPickerBusy: false,
+          lastError: 'Unable to read the selected screenshot. Please try another image.',
+        );
+        return false;
+      }
+
+      state = state.copyWith(
+        isPickerBusy: false,
+        queue: [...state.queue, item],
+      );
+      _promoteNextIfReady();
+      return true;
+    } catch (_) {
+      state = state.copyWith(
+        isPickerBusy: false,
+        lastError: 'Failed to open gallery picker.',
+      );
+      return false;
+    }
+  }
+
+  /// Enqueues an already-copied/validated test or gallery item directly.
+  Future<bool> enqueueItem(SharedReceiptItem item) {
+    return _validateRegisterAndAcknowledge(item);
+  }
+
+  /// Finishes or discards the active item, deletes its temp file, and promotes
+  /// the next screenshot in queue (one-by-one review).
+  Future<void> completeOrDiscardActiveItem() async {
+    final active = state.activeItem;
+    if (active != null) {
+      await _bridge.deleteTempReceiptFile(active.filePath);
+    }
+    if (_isDisposed) return;
+
+    state = state.copyWith(
+      clearActiveItem: true,
+      clearActiveOwnerUserId: state.queue.isEmpty,
+    );
+    _promoteNextIfReady();
+  }
+
+  Future<void> _abortOwnedSession() async {
+    final active = state.activeItem;
+    final queued = List<SharedReceiptItem>.from(state.queue);
+    state = state.copyWith(
+      queue: const [],
+      clearActiveItem: true,
+      clearActiveOwnerUserId: true,
+    );
+    if (active != null) {
+      await _bridge.deleteTempReceiptFile(active.filePath);
+    }
+    for (final item in queued) {
+      await _bridge.deleteTempReceiptFile(item.filePath);
+    }
+  }
+
+  void clearError() {
+    if (state.lastError != null) {
+      state = state.copyWith(clearLastError: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _isDisposed = true;
+    _shareStreamSub?.cancel();
+    super.dispose();
+  }
+}
