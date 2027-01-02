@@ -389,6 +389,7 @@ void main() {
                         source: SharedReceiptSource.shareSheet,
                       ),
                       remainingAfterCurrent: 2,
+                      previewImage: MemoryImage(Uint8List.fromList(valid1x1Png)),
                       onOpenManualAdd: () => manualPressed = true,
                       onCompleteOrDiscard: () async {
                         completedOrDiscarded = true;

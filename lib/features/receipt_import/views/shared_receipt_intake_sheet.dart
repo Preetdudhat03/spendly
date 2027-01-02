@@ -13,6 +13,7 @@ class SharedReceiptIntakeSheet extends StatelessWidget {
   final int remainingAfterCurrent;
   final VoidCallback onOpenManualAdd;
   final VoidCallback onDismiss;
+  final ImageProvider? previewImage;
 
   const SharedReceiptIntakeSheet({
     super.key,
@@ -20,6 +21,7 @@ class SharedReceiptIntakeSheet extends StatelessWidget {
     required this.remainingAfterCurrent,
     required this.onOpenManualAdd,
     required this.onDismiss,
+    this.previewImage,
   });
 
   static Future<void> show(
@@ -28,6 +30,7 @@ class SharedReceiptIntakeSheet extends StatelessWidget {
     required int remainingAfterCurrent,
     required VoidCallback onOpenManualAdd,
     required Future<void> Function() onCompleteOrDiscard,
+    ImageProvider? previewImage,
   }) async {
     await showModalBottomSheet<void>(
       context: context,
@@ -38,6 +41,7 @@ class SharedReceiptIntakeSheet extends StatelessWidget {
         return SharedReceiptIntakeSheet(
           item: item,
           remainingAfterCurrent: remainingAfterCurrent,
+          previewImage: previewImage,
           onOpenManualAdd: () {
             Navigator.of(sheetCtx).pop();
             onOpenManualAdd();
@@ -140,8 +144,8 @@ class SharedReceiptIntakeSheet extends StatelessWidget {
                   height: 180,
                   width: double.infinity,
                   color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-                  child: Image.file(
-                    File(item.filePath),
+                  child: Image(
+                    image: previewImage ?? FileImage(File(item.filePath)),
                     fit: BoxFit.contain,
                     errorBuilder: (context, error, stackTrace) => Center(
                       child: Icon(
