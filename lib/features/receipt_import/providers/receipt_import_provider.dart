@@ -170,6 +170,7 @@ class ReceiptImportNotifier extends StateNotifier<ReceiptImportState> {
   final UserExpensesReader _userExpensesReader;
 
   StreamSubscription<SharedReceiptItem>? _shareStreamSub;
+  Future<void>? _inFlightAnalysis;
   bool _initialized = false;
   bool _isDisposed = false;
   String? _currentUserId;
@@ -291,7 +292,7 @@ class ReceiptImportNotifier extends StateNotifier<ReceiptImportState> {
       clearLastError: true,
     );
 
-    _analyzeActiveItem(nextItem, expectedUserId: userId);
+    _inFlightAnalysis = _analyzeActiveItem(nextItem, expectedUserId: userId);
   }
 
   Future<void> _analyzeActiveItem(
@@ -395,6 +396,11 @@ class ReceiptImportNotifier extends StateNotifier<ReceiptImportState> {
   /// the next screenshot in queue (one-by-one review).
   Future<void> completeOrDiscardActiveItem() async {
     final active = state.activeItem;
+    if (_inFlightAnalysis != null) {
+      try {
+        await _inFlightAnalysis;
+      } catch (_) {}
+    }
     if (active != null) {
       await _bridge.deleteTempReceiptFile(active.filePath);
     }
@@ -419,6 +425,11 @@ class ReceiptImportNotifier extends StateNotifier<ReceiptImportState> {
       isAnalyzing: false,
       clearActiveOwnerUserId: true,
     );
+    if (_inFlightAnalysis != null) {
+      try {
+        await _inFlightAnalysis;
+      } catch (_) {}
+    }
     if (active != null) {
       await _bridge.deleteTempReceiptFile(active.filePath);
     }

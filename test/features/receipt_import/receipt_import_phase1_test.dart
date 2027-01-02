@@ -4,10 +4,29 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path/path.dart' as p;
+import 'package:spendly/features/receipt_import/models/ocr_result.dart';
 import 'package:spendly/features/receipt_import/models/shared_receipt_item.dart';
 import 'package:spendly/features/receipt_import/providers/receipt_import_provider.dart';
+import 'package:spendly/features/receipt_import/services/receipt_ocr_service.dart';
 import 'package:spendly/features/receipt_import/services/shared_receipt_bridge.dart';
 import 'package:spendly/features/receipt_import/views/shared_receipt_intake_sheet.dart';
+
+class _NoopOcrEngine implements ReceiptOcrEngine {
+  @override
+  Future<OcrResult> recognizeFile(String filePath) async {
+    return const OcrResult(
+      blocks: [],
+      lines: [],
+      fullText: '',
+      imageWidth: 1080,
+      imageHeight: 1920,
+      imageSha256: 'test-sha',
+    );
+  }
+
+  @override
+  Future<void> dispose() async {}
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -118,6 +137,7 @@ void main() {
 
       final notifier = ReceiptImportNotifier(
         bridge: bridge,
+        ocrService: ReceiptOcrService(engine: _NoopOcrEngine()),
         activeHiveUserIdReader: () => 'user-1',
       );
       addTearDown(notifier.dispose);
@@ -143,6 +163,7 @@ void main() {
 
       final notifier = ReceiptImportNotifier(
         bridge: bridge,
+        ocrService: ReceiptOcrService(engine: _NoopOcrEngine()),
         activeHiveUserIdReader: () => 'user-1',
       );
       addTearDown(notifier.dispose);
@@ -178,6 +199,7 @@ void main() {
 
       final notifier = ReceiptImportNotifier(
         bridge: bridge,
+        ocrService: ReceiptOcrService(engine: _NoopOcrEngine()),
         activeHiveUserIdReader: () => 'user-1',
       );
       addTearDown(notifier.dispose);
@@ -213,6 +235,7 @@ void main() {
 
       final notifier = ReceiptImportNotifier(
         bridge: bridge,
+        ocrService: ReceiptOcrService(engine: _NoopOcrEngine()),
         activeHiveUserIdReader: () => currentHiveUser,
       );
       addTearDown(notifier.dispose);
@@ -274,6 +297,7 @@ void main() {
 
       final notifier = ReceiptImportNotifier(
         bridge: bridge,
+        ocrService: ReceiptOcrService(engine: _NoopOcrEngine()),
         activeHiveUserIdReader: () => currentHiveUser,
       );
       addTearDown(notifier.dispose);
