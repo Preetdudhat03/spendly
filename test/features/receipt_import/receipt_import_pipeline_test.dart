@@ -8,7 +8,6 @@ import 'package:hive/hive.dart';
 import 'package:spendly/core/providers/state_providers.dart';
 import 'package:spendly/core/repositories/expense_repository.dart';
 import 'package:spendly/core/repositories/family_repository.dart';
-import 'package:spendly/core/services/hive_service.dart';
 import 'package:spendly/features/receipt_import/models/ocr_result.dart';
 import 'package:spendly/features/receipt_import/models/parsed_transaction.dart';
 import 'package:spendly/features/receipt_import/models/receipt_import_result.dart';
@@ -472,6 +471,7 @@ void main() {
         (tester) async {
       final dupBox = await Hive.openBox<dynamic>('imported_receipts_widget');
       final catBox = await Hive.openBox<dynamic>('merchant_categories_widget');
+      await Hive.openBox<dynamic>('expenses_guest_local');
       final guard = ReceiptDuplicateGuard(boxReader: () => dupBox);
       final classifier = ReceiptCategoryClassifier(boxReader: () => catBox);
 

@@ -21,7 +21,7 @@ class GpayReceiptParser implements ReceiptParser {
   );
 
   static final RegExp _bankAccountRegex = RegExp(
-    r'([A-Za-z][A-Za-z\s&]{2,35}\b(?:Bank|SBI|HDFC|ICICI|Axis|Kotak|Paytm|Airtel)\b[^\n]{0,20}\d{4}\b)',
+    r'([A-Za-z][A-Za-z \t&]{2,35}\b(?:Bank|SBI|HDFC|ICICI|Axis|Kotak|Paytm|Airtel)\b[^\r\n]{0,20}\d{4}\b)',
     caseSensitive: false,
   );
 
@@ -79,7 +79,7 @@ class GpayReceiptParser implements ReceiptParser {
     final upiId = _extractUpiId(ocr.fullText, direction);
     final upiTxnId = _extractUpiTransactionId(ocr.lines);
     final googleTxnId = _extractGoogleTransactionId(ocr.lines);
-    final bankAccount = _extractBankAccount(ocr.fullText);
+    final bankAccount = _extractBankAccount(ocr.lines);
     final dateResult = _extractDateTime(ocr.fullText, now: now);
     final payee = _extractPayee(ocr.lines, direction);
     final note = _extractPaymentNote(
@@ -181,8 +181,10 @@ class GpayReceiptParser implements ReceiptParser {
     final candidates = <_AmountCandidate>[];
 
     // Match explicit currency-prefixed, corrupted-prefix, or standalone amounts
+    // Require at least one comma group in the formatted branch so 4+ digit
+    // plain numbers like "2250" are not truncated to 3 digits ("225").
     final candidateRegex = RegExp(
-      r'((?:₹|Rs\.?|INR|[¥?tFR])?\s*\d{1,3}(?:,\d{2,3})*(?:\.\d{1,2})?|(?:₹|Rs\.?|INR|[¥?tFR])?\s*\d+(?:\.\d{1,2})?)',
+      r'((?:₹|Rs\.?|INR|[¥?tFR])?\s*(?:\d{1,3}(?:,\d{2,3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?))',
       caseSensitive: false,
     );
 
@@ -480,9 +482,14 @@ class GpayReceiptParser implements ReceiptParser {
     return null;
   }
 
-  String? _extractBankAccount(String text) {
-    final m = _bankAccountRegex.firstMatch(text);
-    return m?.group(1)?.replaceAll(RegExp(r'\s+'), ' ').trim();
+  String? _extractBankAccount(List<OcrLine> lines) {
+    for (final line in lines) {
+      final m = _bankAccountRegex.firstMatch(line.text);
+      if (m != null) {
+        return m.group(1)?.replaceAll(RegExp(r'\s+'), ' ').trim();
+      }
+    }
+    return null;
   }
 
   (DateTime?, bool) _extractDateTime(String text, {DateTime? now}) {
