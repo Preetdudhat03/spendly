@@ -411,75 +411,80 @@ class _ReviewImportedExpenseSheetState
 
                   // Explicit Duplicate Override Section
                   if (widget.result.requiresDuplicateOverride) ...[
-                    Container(
-                      margin: const EdgeInsets.only(bottom: 14),
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: colorScheme.surfaceContainerHighest
-                            .withValues(alpha: 0.45),
+                    Material(
+                      color: colorScheme.surfaceContainerHighest
+                          .withValues(alpha: 0.45),
+                      shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
+                        side: BorderSide(
                           color: Colors.red.withValues(alpha: 0.35),
                         ),
                       ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          CheckboxListTile(
-                            value: _duplicateOverrideConfirmed,
-                            onChanged: (val) => setState(
-                              () => _duplicateOverrideConfirmed = val ?? false,
-                            ),
-                            dense: true,
-                            contentPadding: EdgeInsets.zero,
-                            controlAffinity: ListTileControlAffinity.leading,
-                            title: const Text(
-                              'Import anyway (Duplicate override)',
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
+                      clipBehavior: Clip.antiAlias,
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            CheckboxListTile(
+                              value: _duplicateOverrideConfirmed,
+                              onChanged: (val) => setState(
+                                () => _duplicateOverrideConfirmed = val ?? false,
                               ),
-                            ),
-                          ),
-                          if (_duplicateOverrideConfirmed) ...[
-                            const SizedBox(height: 6),
-                            Wrap(
-                              spacing: 6,
-                              runSpacing: 6,
-                              children: _overridePresetReasons.map((reason) {
-                                final selected =
-                                    _overrideReasonController.text.trim() ==
-                                        reason;
-                                return ChoiceChip(
-                                  label: Text(
-                                    reason,
-                                    style: const TextStyle(fontSize: 11),
-                                  ),
-                                  selected: selected,
-                                  onSelected: (_) => setState(
-                                    () => _overrideReasonController.text = reason,
-                                  ),
-                                  visualDensity: VisualDensity.compact,
-                                );
-                              }).toList(),
-                            ),
-                            const SizedBox(height: 8),
-                            TextFormField(
-                              controller: _overrideReasonController,
-                              onChanged: (_) => setState(() {}),
-                              decoration: InputDecoration(
-                                labelText: 'Override reason (required)',
-                                hintText: 'e.g., Split bill or separate purchase',
-                                isDense: true,
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(12),
+                              dense: true,
+                              contentPadding: EdgeInsets.zero,
+                              controlAffinity: ListTileControlAffinity.leading,
+                              title: const Text(
+                                'Import anyway (Duplicate override)',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
                                 ),
                               ),
                             ),
+                            if (_duplicateOverrideConfirmed) ...[
+                              const SizedBox(height: 6),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
+                                children: _overridePresetReasons.map((reason) {
+                                  final selected =
+                                      _overrideReasonController.text.trim() ==
+                                          reason;
+                                  return ChoiceChip(
+                                    label: Text(
+                                      reason,
+                                      style: const TextStyle(fontSize: 11),
+                                    ),
+                                    selected: selected,
+                                    onSelected: (_) => setState(
+                                      () =>
+                                          _overrideReasonController.text = reason,
+                                    ),
+                                    visualDensity: VisualDensity.compact,
+                                  );
+                                }).toList(),
+                              ),
+                              const SizedBox(height: 8),
+                              TextFormField(
+                                controller: _overrideReasonController,
+                                onChanged: (_) => setState(() {}),
+                                decoration: InputDecoration(
+                                  labelText: 'Override reason (required)',
+                                  hintText:
+                                      'e.g., Split bill or separate purchase',
+                                  isDense: true,
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ],
-                        ],
+                        ),
                       ),
                     ),
+                    const SizedBox(height: 14),
                   ],
 
                   // Amount Field

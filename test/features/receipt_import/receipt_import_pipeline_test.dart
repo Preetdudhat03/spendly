@@ -609,10 +609,12 @@ void main() {
       expect(confirmBtn().onPressed, isNotNull);
 
       await tester.ensureVisible(find.text('Confirm & Add'));
-      await tester.runAsync(() async {
-        await tester.tap(find.text('Confirm & Add'));
-      });
-      await tester.pumpAndSettle();
+      await tester.tap(find.text('Confirm & Add'));
+      await tester.pump();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
 
       expect(expenseNotifier.addedCalls.length, 1);
       expect(expenseNotifier.addedCalls.first['amount'], 35.0);
