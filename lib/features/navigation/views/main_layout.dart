@@ -141,6 +141,7 @@ class _MainLayoutState extends ConsumerState<MainLayout> with WidgetsBindingObse
     );
 
     return Scaffold(
+      resizeToAvoidBottomInset: false,
       body: Stack(
         children: [
           // 1. The main content screens provided by GoRouter's StatefulShellRoute

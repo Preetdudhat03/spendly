@@ -14,6 +14,8 @@ import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
@@ -244,18 +246,20 @@ class MainActivity : FlutterFragmentActivity() {
             var totalBytes = 0L
             val input = contentResolver.openInputStream(uri) ?: return null
             input.use { stream ->
-                FileOutputStream(destFile).use { output ->
-                    val buffer = ByteArray(16 * 1024)
-                    while (true) {
-                        val read = stream.read(buffer)
-                        if (read <= 0) break
-                        totalBytes += read
-                        if (totalBytes > maxReceiptBytes) {
-                            throw IllegalArgumentException("Shared image exceeds size limit")
+                BufferedInputStream(stream, 64 * 1024).use { bufferedIn ->
+                    BufferedOutputStream(FileOutputStream(destFile), 64 * 1024).use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            val read = bufferedIn.read(buffer)
+                            if (read <= 0) break
+                            totalBytes += read
+                            if (totalBytes > maxReceiptBytes) {
+                                throw IllegalArgumentException("Shared image exceeds size limit")
+                            }
+                            output.write(buffer, 0, read)
                         }
-                        output.write(buffer, 0, read)
+                        output.flush()
                     }
-                    output.flush()
                 }
             }
             if (totalBytes <= 0L) {

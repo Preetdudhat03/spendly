@@ -194,7 +194,9 @@ class ReceiptImportNotifier extends StateNotifier<ReceiptImportState> {
     if (_initialized || _isDisposed) return;
     _initialized = true;
 
-    await _bridge.cleanupOrphanedTempFiles();
+    // Pre-warm ML Kit text recognizer & sweep stale files without blocking intake
+    unawaited(_ocrService.warmUp());
+    unawaited(_bridge.cleanupOrphanedTempFiles());
     if (_isDisposed) return;
 
     _shareStreamSub = _bridge.watchIncomingShares().listen(

@@ -43,6 +43,7 @@ class HomeScreen extends ConsumerWidget {
     final contentTopPadding = topInset + 58.0; // Space for pinned floating capsule
 
     return Scaffold(
+      resizeToAvoidBottomInset: false,
       body: Stack(
         children: [
           // 1. SCROLLABLE DASHBOARD CONTENT

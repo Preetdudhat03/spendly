@@ -184,33 +184,36 @@ class _ReviewImportedExpenseSheetState
       return;
     }
 
-    // Best-effort duplicate registry + user-scoped category learning
+    // Best-effort duplicate registry + user-scoped category learning (run in parallel)
     final expenses = ref.read(expenseProvider).expenses;
     final savedExpenseId = expenses.isNotEmpty
         ? expenses.first.id
         : 'import_${DateTime.now().millisecondsSinceEpoch}';
 
     final guard = widget.duplicateGuard ?? ReceiptDuplicateGuard();
-    await guard.recordImportedReceipt(
-      expenseId: savedExpenseId,
-      parsed: widget.result.parsed,
-      savedAmount: amount,
-      savedDescription: finalDesc,
-      savedDate: _selectedDate,
-      imageSha256: widget.result.imageSha256,
-      duplicateOverrideReason: widget.result.requiresDuplicateOverride
-          ? _overrideReasonController.text.trim()
-          : null,
-    );
-
     final classifier = widget.classifier ?? ReceiptCategoryClassifier();
-    await classifier.learnCorrection(
-      merchantOrPayee: widget.result.parsed.merchantOrPayee,
-      upiId: widget.result.parsed.upiId,
-      category: _selectedCategory,
-    );
+
+    await Future.wait([
+      guard.recordImportedReceipt(
+        expenseId: savedExpenseId,
+        parsed: widget.result.parsed,
+        savedAmount: amount,
+        savedDescription: finalDesc,
+        savedDate: _selectedDate,
+        imageSha256: widget.result.imageSha256,
+        duplicateOverrideReason: widget.result.requiresDuplicateOverride
+            ? _overrideReasonController.text.trim()
+            : null,
+      ),
+      classifier.learnCorrection(
+        merchantOrPayee: widget.result.parsed.merchantOrPayee,
+        upiId: widget.result.parsed.upiId,
+        category: _selectedCategory,
+      ),
+    ]);
 
     if (!mounted) return;
+    FocusManager.instance.primaryFocus?.unfocus();
     SpendlyToast.showSuccess(
       context,
       'Expense added (${CurrencyFormatter.format(amount)})',
@@ -289,7 +292,10 @@ class _ReviewImportedExpenseSheetState
                               color: colorScheme.surfaceContainerHighest,
                               child: Image(
                                 image: widget.previewImage ??
-                                    FileImage(File(widget.item.filePath)),
+                                    ResizeImage(
+                                      FileImage(File(widget.item.filePath)),
+                                      width: 180,
+                                    ),
                                 fit: BoxFit.cover,
                                 errorBuilder: (context, error, stackTrace) => Icon(
                                   Icons.receipt_long_rounded,
@@ -348,7 +354,10 @@ class _ReviewImportedExpenseSheetState
                             .withValues(alpha: 0.5),
                         child: Image(
                           image: widget.previewImage ??
-                              FileImage(File(widget.item.filePath)),
+                              ResizeImage(
+                                FileImage(File(widget.item.filePath)),
+                                width: 900,
+                              ),
                           fit: BoxFit.contain,
                         ),
                       ),
@@ -722,8 +731,12 @@ class _ReviewImportedExpenseSheetState
                     children: [
                       Expanded(
                         child: OutlinedButton(
-                          onPressed:
-                              _isSaving ? null : () => Navigator.of(context).pop(),
+                          onPressed: _isSaving
+                              ? null
+                              : () {
+                                  FocusManager.instance.primaryFocus?.unfocus();
+                                  Navigator.of(context).pop();
+                                },
                           style: OutlinedButton.styleFrom(
                             padding: const EdgeInsets.symmetric(vertical: 14),
                             shape: RoundedRectangleBorder(

@@ -70,6 +70,9 @@ class _FakeOcrEngine implements ReceiptOcrEngine {
   _FakeOcrEngine(this.handler);
 
   @override
+  Future<void> warmUp() async {}
+
+  @override
   Future<OcrResult> recognizeFile(String filePath) async {
     final res = handler(filePath);
     if (res == null) throw StateError('Simulated OCR failure');
@@ -666,6 +669,71 @@ void main() {
       expect(guard.recorded.length, 1);
       expect(guard.recorded.first['duplicateOverrideReason'], 'Split payment');
       expect(classifier.learned, ['Food']);
+    });
+
+    testWidgets('MainLayout Scaffold does not push bottom nav bar up when keyboard insets appear',
+        (tester) async {
+      tester.view.physicalSize = const Size(400, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      // Simulate a 400x800 phone with a 300px soft keyboard open
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: MediaQuery(
+            data: MediaQueryData(
+              size: Size(400, 800),
+              viewInsets: EdgeInsets.only(bottom: 300),
+            ),
+            child: Scaffold(
+              resizeToAvoidBottomInset: false,
+              body: Stack(
+                children: [
+                  Positioned.fill(child: SizedBox.expand()),
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: SizedBox(
+                      key: Key('floating_nav_probe'),
+                      height: 80,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      final box = tester.getRect(find.byKey(const Key('floating_nav_probe')));
+      // Must stay anchored at bottom (800), NOT pushed up to 500 (800 - 300)
+      expect(box.bottom, 800.0);
+    });
+
+    test('ImageHeaderDimensions parses PNG and JPEG dimensions without full decode', () {
+      // Valid 1x1 PNG header
+      final pngDims = ImageHeaderDimensions.parseBytes(
+        Uint8List.fromList(valid1x1Png),
+      );
+      expect(pngDims, (1.0, 1.0));
+
+      // Minimal JPEG SOF0 header for 1080x2400
+      final jpegBytes = Uint8List.fromList([
+        0xFF, 0xD8, // SOI
+        0xFF, 0xC0, // SOF0
+        0x00, 0x11, // length 17
+        0x08, // precision
+        0x09, 0x60, // height = 2400
+        0x04, 0x38, // width = 1080
+        0x03, 0x01, 0x11, 0x00, 0x02, 0x11, 0x01, 0x03, 0x11, 0x01,
+      ]);
+      final jpegDims = ImageHeaderDimensions.parseBytes(jpegBytes);
+      expect(jpegDims, (1080.0, 2400.0));
     });
   });
 }

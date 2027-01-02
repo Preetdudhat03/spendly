@@ -13,6 +13,9 @@ import 'package:spendly/features/receipt_import/views/shared_receipt_intake_shee
 
 class _NoopOcrEngine implements ReceiptOcrEngine {
   @override
+  Future<void> warmUp() async {}
+
+  @override
   Future<OcrResult> recognizeFile(String filePath) async {
     return const OcrResult(
       blocks: [],
