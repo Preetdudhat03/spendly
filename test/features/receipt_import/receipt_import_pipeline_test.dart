@@ -507,7 +507,9 @@ void main() {
       if (!Hive.isAdapterRegistered(0)) {
         Hive.registerAdapter(ExpenseModelAdapter());
       }
-      await Hive.openBox<ExpenseModel>('expenses_guest_local');
+      await tester.runAsync(
+        () => Hive.openBox<ExpenseModel>('expenses_guest_local'),
+      );
       final guard = _FakeDuplicateGuard();
       final classifier = _FakeCategoryClassifier();
 
