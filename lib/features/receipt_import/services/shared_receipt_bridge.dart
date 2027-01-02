@@ -187,14 +187,6 @@ class SharedReceiptBridge {
   Future<bool> deleteTempReceiptFile(String filePath) async {
     if (kIsWeb || filePath.isEmpty) return false;
     try {
-      if (defaultTargetPlatform == TargetPlatform.android) {
-        final deletedNative = await _methodChannel.invokeMethod<bool>(
-          'deleteTempReceiptFile',
-          {'filePath': filePath},
-        );
-        if (deletedNative == true) return true;
-      }
-
       final tempRoot = await _tempDirResolver();
       final cacheBase = Directory(p.join(tempRoot.path, sharedReceiptsFolder))
           .absolute
@@ -204,6 +196,15 @@ class SharedReceiptBridge {
       if (!p.isWithin(canonicalBase, canonicalTarget)) {
         return false;
       }
+
+      if (defaultTargetPlatform == TargetPlatform.android) {
+        final deletedNative = await _methodChannel.invokeMethod<bool>(
+          'deleteTempReceiptFile',
+          {'filePath': filePath},
+        );
+        if (deletedNative == true) return true;
+      }
+
       final file = File(canonicalTarget);
       if (await file.exists()) {
         await file.delete();
