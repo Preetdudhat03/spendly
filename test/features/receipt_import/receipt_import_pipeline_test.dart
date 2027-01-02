@@ -1,15 +1,14 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart' hide Family;
+import 'package:flutter_riverpod/flutter_riverpod.dart'
+    hide Family, FamilyNotifier;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
 import 'package:spendly/core/providers/state_providers.dart';
 import 'package:spendly/core/repositories/expense_repository.dart';
 import 'package:spendly/core/repositories/family_repository.dart';
-import 'package:spendly/core/services/db_provider.dart';
 import 'package:spendly/core/services/hive_service.dart';
-import 'package:spendly/core/services/mock_db_service.dart';
 import 'package:spendly/features/receipt_import/models/ocr_result.dart';
 import 'package:spendly/features/receipt_import/models/parsed_transaction.dart';
 import 'package:spendly/features/receipt_import/models/receipt_import_result.dart';
@@ -538,7 +537,6 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
-            dbServiceProvider.overrideWithValue(MockDbService()),
             familyProvider.overrideWith(
               (ref) => _StubFamilyNotifier(
                 FamilyState(
