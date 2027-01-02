@@ -563,19 +563,34 @@ void main() {
             ),
           ],
           child: MaterialApp(
-            home: Scaffold(
-              body: ReviewImportedExpenseSheet(
-                item: item,
-                result: result,
-                remainingAfterCurrent: 0,
-                previewImage: MemoryImage(Uint8List.fromList(valid1x1Png)),
-                duplicateGuard: guard,
-                classifier: classifier,
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: Center(
+                  child: ElevatedButton(
+                    onPressed: () {
+                      showModalBottomSheet<void>(
+                        context: context,
+                        isScrollControlled: true,
+                        builder: (_) => ReviewImportedExpenseSheet(
+                          item: item,
+                          result: result,
+                          remainingAfterCurrent: 0,
+                          previewImage:
+                              MemoryImage(Uint8List.fromList(valid1x1Png)),
+                          duplicateGuard: guard,
+                          classifier: classifier,
+                        ),
+                      );
+                    },
+                    child: const Text('Open Review'),
+                  ),
+                ),
               ),
             ),
           ),
         ),
       );
+      await tester.tap(find.text('Open Review'));
       await tester.pumpAndSettle();
 
       // Pre-filled fields & duplicate warning visible
@@ -612,9 +627,9 @@ void main() {
       await tester.tap(find.text('Confirm & Add'));
       await tester.pump();
       await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        () => Future<void>.delayed(const Duration(milliseconds: 150)),
       );
-      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
 
       expect(expenseNotifier.addedCalls.length, 1);
       expect(expenseNotifier.addedCalls.first['amount'], 35.0);
