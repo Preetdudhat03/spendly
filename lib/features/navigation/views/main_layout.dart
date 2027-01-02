@@ -6,7 +6,7 @@ import 'package:spendly/core/widgets/spendly/app_update_dialog.dart';
 import 'package:spendly/core/widgets/spendly_toast.dart';
 import 'package:spendly/features/navigation/views/widgets/floating_spendly_navigation_bar.dart';
 import 'package:spendly/features/receipt_import/providers/receipt_import_provider.dart';
-import 'package:spendly/features/receipt_import/views/shared_receipt_intake_sheet.dart';
+import 'package:spendly/features/receipt_import/views/review_imported_expense_sheet.dart';
 
 class MainLayout extends ConsumerStatefulWidget {
   final StatefulNavigationShell navigationShell;
@@ -78,9 +78,15 @@ class _MainLayoutState extends ConsumerState<MainLayout> with WidgetsBindingObse
 
   void _maybePresentActiveReceipt(ReceiptImportState importState) {
     if (!mounted || _isShowingReceiptSheet) return;
-    if (!importState.isReady || importState.activeItem == null) return;
+    if (!importState.isReady ||
+        importState.activeItem == null ||
+        importState.isAnalyzing ||
+        importState.activeResult == null) {
+      return;
+    }
 
     final item = importState.activeItem!;
+    final result = importState.activeResult!;
     final remaining = importState.queue.length;
     _isShowingReceiptSheet = true;
 
@@ -90,17 +96,11 @@ class _MainLayoutState extends ConsumerState<MainLayout> with WidgetsBindingObse
         return;
       }
       try {
-        await SharedReceiptIntakeSheet.show(
+        await ReviewImportedExpenseSheet.show(
           context,
           item: item,
+          result: result,
           remainingAfterCurrent: remaining,
-          onOpenManualAdd: () {
-            if (!mounted) return;
-            widget.navigationShell.goBranch(
-              1,
-              initialLocation: 1 == widget.navigationShell.currentIndex,
-            );
-          },
           onCompleteOrDiscard: () async {
             if (ref.read(receiptImportProvider).activeItem?.id == item.id) {
               await ref
@@ -127,7 +127,10 @@ class _MainLayoutState extends ConsumerState<MainLayout> with WidgetsBindingObse
       }
       if (next.isReady &&
           next.activeItem != null &&
-          (next.activeItem != previous?.activeItem ||
+          !next.isAnalyzing &&
+          next.activeResult != null &&
+          (next.activeResult != previous?.activeResult ||
+              next.activeItem != previous?.activeItem ||
               next.isReady != previous?.isReady)) {
         _maybePresentActiveReceipt(next);
       }
