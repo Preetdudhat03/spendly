@@ -93,6 +93,40 @@ class _StubFamilyNotifier extends FamilyNotifier {
   Future<void> loadMembers() async {}
 }
 
+class _FakeDuplicateGuard extends ReceiptDuplicateGuard {
+  final List<Map<String, dynamic>> recorded = [];
+
+  @override
+  Future<void> recordImportedReceipt({
+    required String expenseId,
+    required ParsedTransaction parsed,
+    required double savedAmount,
+    required String savedDescription,
+    required DateTime savedDate,
+    required String imageSha256,
+    String? duplicateOverrideReason,
+  }) async {
+    recorded.add({
+      'expenseId': expenseId,
+      'savedAmount': savedAmount,
+      'duplicateOverrideReason': duplicateOverrideReason,
+    });
+  }
+}
+
+class _FakeCategoryClassifier extends ReceiptCategoryClassifier {
+  final List<String> learned = [];
+
+  @override
+  Future<void> learnCorrection({
+    String? merchantOrPayee,
+    String? upiId,
+    required String category,
+  }) async {
+    learned.add(category);
+  }
+}
+
 class _RecordingExpenseNotifier extends ExpenseNotifier {
   final List<Map<String, dynamic>> addedCalls = [];
 
@@ -473,17 +507,9 @@ void main() {
       if (!Hive.isAdapterRegistered(0)) {
         Hive.registerAdapter(ExpenseModelAdapter());
       }
-      final dupBox = await tester.runAsync(
-        () => Hive.openBox<dynamic>('imported_receipts_widget'),
-      );
-      final catBox = await tester.runAsync(
-        () => Hive.openBox<dynamic>('merchant_categories_widget'),
-      );
-      await tester.runAsync(
-        () => Hive.openBox<ExpenseModel>('expenses_guest_local'),
-      );
-      final guard = ReceiptDuplicateGuard(boxReader: () => dupBox!);
-      final classifier = ReceiptCategoryClassifier(boxReader: () => catBox!);
+      await Hive.openBox<ExpenseModel>('expenses_guest_local');
+      final guard = _FakeDuplicateGuard();
+      final classifier = _FakeCategoryClassifier();
 
       late _RecordingExpenseNotifier expenseNotifier;
 
@@ -625,10 +651,6 @@ void main() {
 
       await tester.ensureVisible(find.text('Confirm & Add'));
       await tester.tap(find.text('Confirm & Add'));
-      await tester.pump();
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 150)),
-      );
       await tester.pumpAndSettle();
 
       expect(expenseNotifier.addedCalls.length, 1);
@@ -639,6 +661,9 @@ void main() {
         'Vikas Rathod - Juice',
       );
       expect(expenseNotifier.addedCalls.first['paymentMethod'], 'UPI');
+      expect(guard.recorded.length, 1);
+      expect(guard.recorded.first['duplicateOverrideReason'], 'Split payment');
+      expect(classifier.learned, ['Food']);
     });
   });
 }
