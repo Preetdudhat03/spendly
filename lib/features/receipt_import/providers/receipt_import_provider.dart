@@ -4,23 +4,35 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:spendly/core/providers/state_providers.dart';
 import 'package:spendly/core/services/hive_service.dart';
+import 'package:spendly/features/receipt_import/models/parsed_transaction.dart';
+import 'package:spendly/features/receipt_import/models/receipt_import_result.dart';
 import 'package:spendly/features/receipt_import/models/shared_receipt_item.dart';
+import 'package:spendly/features/receipt_import/services/receipt_ocr_service.dart';
+import 'package:spendly/features/receipt_import/services/receipt_parser_service.dart';
+import 'package:spendly/features/receipt_import/services/receipt_validation_service.dart';
 import 'package:spendly/features/receipt_import/services/shared_receipt_bridge.dart';
 import 'package:spendly/features/security/providers/app_lock_provider.dart';
+import 'package:spendly/models/expense.dart';
+
+typedef UserExpensesReader = List<Expense> Function(String userId);
 
 class ReceiptImportState {
   final List<SharedReceiptItem> queue;
   final SharedReceiptItem? activeItem;
+  final ReceiptImportResult? activeResult;
   final String? activeOwnerUserId;
   final bool isReady;
+  final bool isAnalyzing;
   final bool isPickerBusy;
   final String? lastError;
 
   const ReceiptImportState({
     this.queue = const [],
     this.activeItem,
+    this.activeResult,
     this.activeOwnerUserId,
     this.isReady = false,
+    this.isAnalyzing = false,
     this.isPickerBusy = false,
     this.lastError,
   });
@@ -31,9 +43,12 @@ class ReceiptImportState {
     List<SharedReceiptItem>? queue,
     SharedReceiptItem? activeItem,
     bool clearActiveItem = false,
+    ReceiptImportResult? activeResult,
+    bool clearActiveResult = false,
     String? activeOwnerUserId,
     bool clearActiveOwnerUserId = false,
     bool? isReady,
+    bool? isAnalyzing,
     bool? isPickerBusy,
     String? lastError,
     bool clearLastError = false,
@@ -41,10 +56,13 @@ class ReceiptImportState {
     return ReceiptImportState(
       queue: queue ?? this.queue,
       activeItem: clearActiveItem ? null : (activeItem ?? this.activeItem),
+      activeResult:
+          clearActiveResult ? null : (activeResult ?? this.activeResult),
       activeOwnerUserId: clearActiveOwnerUserId
           ? null
           : (activeOwnerUserId ?? this.activeOwnerUserId),
       isReady: isReady ?? this.isReady,
+      isAnalyzing: isAnalyzing ?? this.isAnalyzing,
       isPickerBusy: isPickerBusy ?? this.isPickerBusy,
       lastError: clearLastError ? null : (lastError ?? this.lastError),
     );
@@ -56,8 +74,10 @@ class ReceiptImportState {
     return other is ReceiptImportState &&
         listEquals(other.queue, queue) &&
         other.activeItem == activeItem &&
+        other.activeResult == activeResult &&
         other.activeOwnerUserId == activeOwnerUserId &&
         other.isReady == isReady &&
+        other.isAnalyzing == isAnalyzing &&
         other.isPickerBusy == isPickerBusy &&
         other.lastError == lastError;
   }
@@ -66,8 +86,10 @@ class ReceiptImportState {
   int get hashCode => Object.hash(
         Object.hashAll(queue),
         activeItem,
+        activeResult,
         activeOwnerUserId,
         isReady,
+        isAnalyzing,
         isPickerBusy,
         lastError,
       );
@@ -77,12 +99,44 @@ final sharedReceiptBridgeProvider = Provider<SharedReceiptBridge>((ref) {
   return SharedReceiptBridge();
 });
 
+final receiptOcrServiceProvider = Provider<ReceiptOcrService>((ref) {
+  final service = ReceiptOcrService();
+  ref.onDispose(() => service.dispose());
+  return service;
+});
+
+final receiptParserServiceProvider = Provider<ReceiptParserService>((ref) {
+  return ReceiptParserService();
+});
+
+final receiptValidationServiceProvider =
+    Provider<ReceiptValidationService>((ref) {
+  return ReceiptValidationService();
+});
+
 final receiptImportProvider =
     StateNotifierProvider<ReceiptImportNotifier, ReceiptImportState>((ref) {
   final bridge = ref.watch(sharedReceiptBridgeProvider);
+  final ocrService = ref.watch(receiptOcrServiceProvider);
+  final parserService = ref.watch(receiptParserServiceProvider);
+  final validationService = ref.watch(receiptValidationServiceProvider);
+
   final notifier = ReceiptImportNotifier(
     bridge: bridge,
+    ocrService: ocrService,
+    parserService: parserService,
+    validationService: validationService,
     activeHiveUserIdReader: () => HiveService.currentUserId,
+    userExpensesReader: (userId) {
+      try {
+        return HiveService.expenses.values
+            .where((e) => e.createdBy == userId)
+            .map((e) => e.toDomain())
+            .toList();
+      } catch (_) {
+        return const [];
+      }
+    },
   );
 
   void syncReadiness() {
@@ -102,7 +156,6 @@ final receiptImportProvider =
     syncReadiness();
   });
 
-  // Initial readiness evaluation
   Future.microtask(syncReadiness);
 
   return notifier;
@@ -110,7 +163,11 @@ final receiptImportProvider =
 
 class ReceiptImportNotifier extends StateNotifier<ReceiptImportState> {
   final SharedReceiptBridge _bridge;
+  final ReceiptOcrService _ocrService;
+  final ReceiptParserService _parserService;
+  final ReceiptValidationService _validationService;
   final String Function() _activeHiveUserIdReader;
+  final UserExpensesReader _userExpensesReader;
 
   StreamSubscription<SharedReceiptItem>? _shareStreamSub;
   bool _initialized = false;
@@ -119,9 +176,17 @@ class ReceiptImportNotifier extends StateNotifier<ReceiptImportState> {
 
   ReceiptImportNotifier({
     required SharedReceiptBridge bridge,
+    ReceiptOcrService? ocrService,
+    ReceiptParserService? parserService,
+    ReceiptValidationService? validationService,
     required String Function() activeHiveUserIdReader,
+    UserExpensesReader? userExpensesReader,
   })  : _bridge = bridge,
+        _ocrService = ocrService ?? ReceiptOcrService(),
+        _parserService = parserService ?? ReceiptParserService(),
+        _validationService = validationService ?? ReceiptValidationService(),
         _activeHiveUserIdReader = activeHiveUserIdReader,
+        _userExpensesReader = userExpensesReader ?? ((_) => const []),
         super(const ReceiptImportState());
 
   Future<void> initialize() async {
@@ -191,8 +256,6 @@ class ReceiptImportNotifier extends StateNotifier<ReceiptImportState> {
     if (_isDisposed) return;
 
     // Account-switch / sign-out isolation guard:
-    // If an active or user-owned item belonged to a different user, clear it
-    // and delete its temp file immediately so data never leaks across accounts.
     if (state.activeOwnerUserId != null && state.activeOwnerUserId != userId) {
       await _abortOwnedSession();
     }
@@ -222,9 +285,68 @@ class ReceiptImportNotifier extends StateNotifier<ReceiptImportState> {
     state = state.copyWith(
       queue: remaining,
       activeItem: nextItem,
+      clearActiveResult: true,
       activeOwnerUserId: userId,
+      isAnalyzing: true,
       clearLastError: true,
     );
+
+    _analyzeActiveItem(nextItem, expectedUserId: userId);
+  }
+
+  Future<void> _analyzeActiveItem(
+    SharedReceiptItem item, {
+    required String expectedUserId,
+  }) async {
+    try {
+      final ocr = await _ocrService.extractText(item.filePath);
+      if (_isDisposed ||
+          _currentUserId != expectedUserId ||
+          state.activeItem?.id != item.id) {
+        return;
+      }
+
+      final parsed = _parserService.parse(ocr);
+      final userExpenses = _userExpensesReader(expectedUserId);
+      final validated = _validationService.validate(
+        parsed: parsed,
+        imageSha256: ocr?.imageSha256 ?? '',
+        activeUserExpenses: userExpenses,
+      );
+
+      if (_isDisposed ||
+          _currentUserId != expectedUserId ||
+          state.activeItem?.id != item.id) {
+        return;
+      }
+
+      state = state.copyWith(
+        isAnalyzing: false,
+        activeResult: validated,
+      );
+    } catch (_) {
+      if (_isDisposed ||
+          _currentUserId != expectedUserId ||
+          state.activeItem?.id != item.id) {
+        return;
+      }
+      final fallbackResult = _validationService.validate(
+        parsed: const ParsedTransaction(
+          provider: PaymentProviderApp.unknown,
+          amount: ExtractedAmount.empty(),
+          direction: PaymentDirection.unknown,
+          status: PaymentStatus.unknown,
+          dateUncertain: true,
+          isReceiptRecognized: false,
+        ),
+        imageSha256: '',
+        activeUserExpenses: const [],
+      );
+      state = state.copyWith(
+        isAnalyzing: false,
+        activeResult: fallbackResult,
+      );
+    }
   }
 
   /// Picks a single screenshot from gallery using image_picker and enqueues it
@@ -244,7 +366,8 @@ class ReceiptImportNotifier extends StateNotifier<ReceiptImportState> {
       if (item == null) {
         state = state.copyWith(
           isPickerBusy: false,
-          lastError: 'Unable to read the selected screenshot. Please try another image.',
+          lastError:
+              'Unable to read the selected screenshot. Please try another image.',
         );
         return false;
       }
@@ -264,7 +387,6 @@ class ReceiptImportNotifier extends StateNotifier<ReceiptImportState> {
     }
   }
 
-  /// Enqueues an already-copied/validated test or gallery item directly.
   Future<bool> enqueueItem(SharedReceiptItem item) {
     return _validateRegisterAndAcknowledge(item);
   }
@@ -280,6 +402,8 @@ class ReceiptImportNotifier extends StateNotifier<ReceiptImportState> {
 
     state = state.copyWith(
       clearActiveItem: true,
+      clearActiveResult: true,
+      isAnalyzing: false,
       clearActiveOwnerUserId: state.queue.isEmpty,
     );
     _promoteNextIfReady();
@@ -291,6 +415,8 @@ class ReceiptImportNotifier extends StateNotifier<ReceiptImportState> {
     state = state.copyWith(
       queue: const [],
       clearActiveItem: true,
+      clearActiveResult: true,
+      isAnalyzing: false,
       clearActiveOwnerUserId: true,
     );
     if (active != null) {

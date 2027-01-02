@@ -136,6 +136,10 @@ class _MainLayoutState extends ConsumerState<MainLayout> with WidgetsBindingObse
       }
     });
 
+    final isAnalyzingReceipt = ref.watch(
+      receiptImportProvider.select((s) => s.isAnalyzing),
+    );
+
     return Scaffold(
       body: Stack(
         children: [
@@ -171,6 +175,38 @@ class _MainLayoutState extends ConsumerState<MainLayout> with WidgetsBindingObse
               ),
             ),
           ),
+
+          if (isAnalyzingReceipt)
+            Positioned.fill(
+              child: ColoredBox(
+                color: Colors.black.withValues(alpha: 0.35),
+                child: Center(
+                  child: Card(
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 24, vertical: 18),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2.5),
+                          ),
+                          SizedBox(width: 14),
+                          Text(
+                            'Reading payment screenshot...',
+                            style: TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
     );
