@@ -30,6 +30,11 @@
 -keep class com.google.mlkit.** { *; }
 -keep class com.google.android.gms.** { *; }
 -dontwarn com.google.android.gms.**
+# Optional unused ML Kit text scripts not bundled (we use Latin script only)
+-dontwarn com.google.mlkit.vision.text.chinese.**
+-dontwarn com.google.mlkit.vision.text.devanagari.**
+-dontwarn com.google.mlkit.vision.text.japanese.**
+-dontwarn com.google.mlkit.vision.text.korean.**
 
 # General reflection and platform channel attributes
 -keepattributes SourceFile,LineNumberTable
