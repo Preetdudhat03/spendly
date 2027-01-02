@@ -23,6 +23,8 @@ class HiveService {
   static const String syncLogBox = 'sync_log';
   static const String notificationsBox = 'notifications';
   static const String notificationPreferencesBox = 'notification_preferences';
+  static const String importedReceiptsBox = 'imported_receipts';
+  static const String merchantCategoriesBox = 'merchant_categories';
 
   static String _activeUserId = guestNamespace;
   static List<int>? _encryptionKey;
@@ -94,6 +96,8 @@ class HiveService {
       _openUnencryptedBox<dynamic>(getUserBoxName(syncLogBox, guestNamespace)),
       _openUnencryptedBox<dynamic>(getUserBoxName(notificationsBox, guestNamespace)),
       _openUnencryptedBox<dynamic>(getUserBoxName(notificationPreferencesBox, guestNamespace)),
+      _openEncryptedBox<dynamic>(getUserBoxName(importedReceiptsBox, guestNamespace), cipher),
+      _openEncryptedBox<dynamic>(getUserBoxName(merchantCategoriesBox, guestNamespace), cipher),
     ]);
   }
 
@@ -130,6 +134,8 @@ class HiveService {
       _openUnencryptedBox<dynamic>(getUserBoxName(syncLogBox, cleanUserId)),
       _openUnencryptedBox<dynamic>(getUserBoxName(notificationsBox, cleanUserId)),
       _openUnencryptedBox<dynamic>(getUserBoxName(notificationPreferencesBox, cleanUserId)),
+      _openEncryptedBox<dynamic>(getUserBoxName(importedReceiptsBox, cleanUserId), cipher),
+      _openEncryptedBox<dynamic>(getUserBoxName(merchantCategoriesBox, cleanUserId), cipher),
     ]);
 
     _activeUserId = cleanUserId;
@@ -179,6 +185,8 @@ class HiveService {
   static Box<dynamic> get syncLog => _getOrFallback<dynamic>(getUserBoxName(syncLogBox));
   static Box<dynamic> get notifications => _getOrFallback<dynamic>(getUserBoxName(notificationsBox));
   static Box<dynamic> get notificationPreferences => _getOrFallback<dynamic>(getUserBoxName(notificationPreferencesBox));
+  static Box<dynamic> get importedReceipts => _getOrFallback<dynamic>(getUserBoxName(importedReceiptsBox));
+  static Box<dynamic> get merchantCategories => _getOrFallback<dynamic>(getUserBoxName(merchantCategoriesBox));
 
   // Global unencrypted settings box
   static Box<dynamic> get settings => Hive.box<dynamic>(settingsBox);
