@@ -368,7 +368,7 @@ void main() {
   group('Phase 1: SharedReceiptIntakeSheet widget', () {
     testWidgets('displays queue status and triggers Dismiss / Add Manually callbacks',
         (tester) async {
-      final file = await createSampleFile('ui_test.png');
+      final filePath = p.join(cacheReceiptsDir.path, 'ui_test.png');
       var manualPressed = false;
       var completedOrDiscarded = false;
 
@@ -383,7 +383,7 @@ void main() {
                       context,
                       item: SharedReceiptItem(
                         id: 'ui-1',
-                        filePath: file.path,
+                        filePath: filePath,
                         mimeType: 'image/png',
                         capturedAt: DateTime.now(),
                         source: SharedReceiptSource.shareSheet,
