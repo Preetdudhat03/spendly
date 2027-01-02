@@ -23,6 +23,7 @@ import 'package:spendly/features/receipt_import/services/shared_receipt_bridge.d
 import 'package:spendly/features/receipt_import/views/review_imported_expense_sheet.dart';
 import 'package:spendly/models/expense.dart';
 import 'package:spendly/models/family.dart';
+import 'package:spendly/models/hive/expense_model.dart';
 
 OcrResult _buildOcrFromLines(
   List<(String text, double top, double height)> spec, {
@@ -469,11 +470,20 @@ void main() {
 
     testWidgets('ReviewImportedExpenseSheet requires explicit override+reason for duplicates and saves via ExpenseNotifier',
         (tester) async {
-      final dupBox = await Hive.openBox<dynamic>('imported_receipts_widget');
-      final catBox = await Hive.openBox<dynamic>('merchant_categories_widget');
-      await Hive.openBox<dynamic>('expenses_guest_local');
-      final guard = ReceiptDuplicateGuard(boxReader: () => dupBox);
-      final classifier = ReceiptCategoryClassifier(boxReader: () => catBox);
+      if (!Hive.isAdapterRegistered(0)) {
+        Hive.registerAdapter(ExpenseModelAdapter());
+      }
+      final dupBox = await tester.runAsync(
+        () => Hive.openBox<dynamic>('imported_receipts_widget'),
+      );
+      final catBox = await tester.runAsync(
+        () => Hive.openBox<dynamic>('merchant_categories_widget'),
+      );
+      await tester.runAsync(
+        () => Hive.openBox<ExpenseModel>('expenses_guest_local'),
+      );
+      final guard = ReceiptDuplicateGuard(boxReader: () => dupBox!);
+      final classifier = ReceiptCategoryClassifier(boxReader: () => catBox!);
 
       late _RecordingExpenseNotifier expenseNotifier;
 
@@ -599,7 +609,9 @@ void main() {
       expect(confirmBtn().onPressed, isNotNull);
 
       await tester.ensureVisible(find.text('Confirm & Add'));
-      await tester.tap(find.text('Confirm & Add'));
+      await tester.runAsync(() async {
+        await tester.tap(find.text('Confirm & Add'));
+      });
       await tester.pumpAndSettle();
 
       expect(expenseNotifier.addedCalls.length, 1);
